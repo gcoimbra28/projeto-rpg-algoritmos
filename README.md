@@ -1,86 +1,50 @@
-# ⚔️ RPG de Batalha por Turnos
+# Módulos de combate e inimigos (Kauan Barros Batista)
 
-Projeto acadêmico desenvolvido em linguagem C, utilizando a biblioteca **Raylib** para criação de uma interface gráfica. O jogo consiste em um RPG de fantasia medieval com batalhas por turnos, gerenciamento de personagens, inventário e progressão.
+Parte do Grupo 3 – RPG de batalha por turnos.
 
-## 🎮 Sobre o projeto
+## Responsabilidade
 
-O jogador controlará uma equipe de seis personagens, podendo escolher entre sete classes diferentes. Cada personagem possuirá atributos próprios que influenciarão seu desempenho durante os combates.
+Conforme a divisão da RevBib3:
 
-A campanha será dividida em três fases, com diferentes grupos de monstros e uma batalha final contra um chefe (Boss).
+- `combatente.h` / `combatente.c` — estrutura comum a personagens e inimigos na batalha
+- `inimigo.h` / `inimigo.c` — tipos, stats e criação de inimigos
+- `combate.h` / `combate.c` — regras de ataque, defesa, esquiva e cálculo de dano
 
-As batalhas funcionarão por turnos, com a ordem de iniciativa definida inicialmente pela velocidade dos participantes.
+## O que **não** foi alterado
 
-## 🛡️ Classes disponíveis
+Os `.h` dos outros integrantes permanecem intactos:
 
-O jogador poderá escolher entre sete classes:
+- `fila.h` / `fila.c` (Gabriel)
+- `lista.h` / `lista.c` (Henry)
+- `pilha.h` / `pilha.c` (Henry)
+- `desfazer.h` / `desfazer.c` (Henry)
+- `personagem.h` / `personagem.c` (Gustavo)
+- `interface.h` / `interface.c` / `main.c` (Kauã)
 
-- **Tank:** personagem especializado em resistir a danos.
-- **Cavaleiro:** combatente focado em ataque e defesa.
-- **Healer:** responsável pela cura e recuperação da equipe.
-- **Arqueiro:** especialista em ataques à distância.
-- **Mago:** utiliza magia e habilidades que consomem mana.
-- **Suporte:** auxilia os aliados por meio de habilidades de apoio.
-- **Assassino:** especializado em ataques rápidos e críticos.
+A `fila.h` da RevBib só declara `typedef struct Combatente Combatente;`.  
+A definição completa de `struct Combatente` está em **`combatente.h`**, como combinado.
 
-## 📊 Atributos dos personagens
+## Integração futura
 
-Cada personagem possuirá os seguintes atributos:
+- Cada `Combatente` tem `void *efeitos` para receber a `PilhaEfeitos*` do módulo de pilha.
+- `combate_aplicar_efeito_simples` e `combate_fim_turno` têm comentários indicando onde chamar `pilha_push` / `pilha_atualizar`.
+- Personagens (Gustavo) podem preencher um `Combatente` de forma análoga a `inimigo_para_combatente`.
 
-- **HP (Health Points):** pontos de vida.
-- **MP (Mana Points):** pontos de mana.
-- **Ataque:** determina o potencial de dano causado.
-- **Defesa:** reduz o dano recebido.
-- **Velocidade:** influencia a ordem de iniciativa.
-- **Inteligência:** influencia habilidades mágicas.
-- **Sorte:** influencia acontecimentos aleatórios durante as batalhas.
+## Como compilar a demo isolada
 
-## ⚔️ Sistema de batalha
+```bash
+make
+make run
+```
 
-Durante seu turno, o jogador poderá realizar diferentes ações:
+A demo não precisa de Raylib nem dos outros módulos. Serve para validar dano, defesa, esquiva, críticos e derrota de inimigos.
 
-- Atacar inimigos.
-- Defender-se.
-- Utilizar habilidades.
-- Consumir itens do inventário.
+## Arquivos
 
-Ao vencer uma fase, a equipe receberá recompensas, como pontos para distribuir nos atributos, equipamentos e novas habilidades.
-
-A campanha contará com três tentativas. Após três derrotas, a campanha será reiniciada.
-
-## 🧩 Estruturas de dados
-
-O projeto utilizará três estruturas de dados principais, implementadas em linguagem C:
-
-| Estrutura | Aplicação |
-|---|---|
-| Fila | Controlar a ordem de iniciativa dos personagens e inimigos. |
-| Lista encadeada ordenada | Organizar os itens do inventário alfabeticamente. |
-| Pilha | Armazenar e controlar os efeitos temporários dos personagens. |
-
-Também será utilizada uma pilha adicional para armazenar os estados anteriores da batalha, permitindo desfazer o último turno.
-
-## 💾 Sistemas adicionais
-
-- **Salvar e carregar:** permite armazenar e recuperar o progresso da campanha.
-- **Log:** registra as ações realizadas durante os combates.
-- **Replay:** permite reproduzir as ações registradas no histórico.
-- **Aleatoriedade:** utilização de números aleatórios para determinar determinados valores e acontecimentos durante as partidas.
-- **Desfazer turno:** permite recuperar o estado anterior da batalha.
-
-## 🛠️ Tecnologias utilizadas
-
-- Linguagem C
-- Biblioteca Raylib
-- Git e GitHub
-
-## 📁 Organização do projeto
-
-O código será organizado em módulos, separando as responsabilidades de cada funcionalidade para facilitar o desenvolvimento, a manutenção e o trabalho em equipe.
-
-## 👥 Equipe
-
-Projeto acadêmico desenvolvido em grupo para a disciplina de Algoritmos.
-
-## 📌 Status do projeto
-
-🚧 Em desenvolvimento.
+| Arquivo        | Função                                      |
+|----------------|---------------------------------------------|
+| combatente.h/c | Tipo compartilhado + HP/mana/flags de turno |
+| inimigo.h/c    | Goblin, Orc, Esqueleto, Boss, etc.          |
+| combate.h/c    | Atacar, defender, esquivar, calcular dano   |
+| main_demo.c    | Menu simples para testar o combate          |
+| Makefile       | Build da demo                               |
