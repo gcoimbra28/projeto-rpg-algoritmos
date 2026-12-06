@@ -139,4 +139,47 @@ void inimigo_para_combatente(const Inimigo *inimigo, Combatente *out)
     out->atributos.sorte = inimigo->sorte;
     out->atributos.ataque = inimigo->ataque_base;
     out->atributos.defesa = inimigo->defesa_base;
+    out->nivel = inimigo->nivel;
+}
+
+static void grupo_fase(Inimigo *inimigos, int quantidade, TipoInimigo tipo, int nivel)
+{
+    for (int i = 0; i < quantidade; ++i)
+    {
+        inimigo_criar(&inimigos[i], tipo, nivel);
+        if (quantidade > 1)
+            snprintf(inimigos[i].nome, sizeof(inimigos[i].nome), "%s Nv.%d #%d",
+                     inimigo_nome_tipo(tipo), nivel, i + 1);
+    }
+}
+
+int inimigos_gerar_fase(TipoFase fase, Inimigo inimigos[MAX_INIMIGOS])
+{
+    if (inimigos == NULL)
+        return 0;
+    Fases progresso = {.fase_atual = fase};
+    int comuns = fases_quantidade_inimigos(&progresso);
+    switch (fase)
+    {
+    case FASE_1:
+        grupo_fase(inimigos, comuns, INIM_GOBLIN, fase);
+        break;
+    case FASE_2:
+        grupo_fase(inimigos, 3, INIM_ORC, fase);
+        grupo_fase(inimigos + 3, comuns - 3, INIM_ESQUELETO, fase);
+        break;
+    case FASE_3:
+        grupo_fase(inimigos, 4, INIM_LOBISOMEM, fase);
+        grupo_fase(inimigos + 4, comuns - 4, INIM_MAGO_SOMBRIO, fase);
+        break;
+    case FASE_BOSS:
+        inimigo_criar(&inimigos[0], INIM_ORC, fase);
+        inimigo_criar(&inimigos[1], INIM_ESQUELETO, fase);
+        inimigo_criar(&inimigos[2], INIM_LOBISOMEM, fase);
+        inimigo_criar(&inimigos[3], INIM_BOSS, fase);
+        break;
+    default:
+        return 0;
+    }
+    return fases_total_adversarios(&progresso);
 }

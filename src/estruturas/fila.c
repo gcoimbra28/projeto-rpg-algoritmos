@@ -90,46 +90,54 @@ int fila_enfileirar(Fila *fila,
     novo->participante = participante;
     novo->iniciativa = 0;
     novo->valor_dado = 0;
-    novo->prox = NULL;
+    fila_anexar_no(fila, novo);
+    return 1;
+}
+
+void fila_anexar_no(Fila *fila, NoFila *no)
+{
+    no->prox = NULL;
 
     if (fila->inicio == NULL)
     {
-        fila->inicio = novo;
-        fila->fim = novo;
+        fila->inicio = no;
     }
     else
     {
-        fila->fim->prox = novo;
-        fila->fim = novo;
+        fila->fim->prox = no;
     }
 
+    fila->fim = no;
     fila->tamanho++;
-
-    return 1;
 }
 
 // Remove o primeiro participante da fila
 Combatente *fila_desenfileirar(Fila *fila)
 {
+    NoFila *removido = fila_retirar_no(fila);
+    if (removido == NULL)
+        return NULL;
 
+    Combatente *participante = removido->participante;
+    free(removido);
+    return participante;
+}
+
+NoFila *fila_retirar_no(Fila *fila)
+{
     if (fila_vazia(fila))
         return NULL;
 
     NoFila *removido = fila->inicio;
-
-    Combatente *participante = removido->participante;
-
     fila->inicio = removido->prox;
 
     // Se o ultimo no foi removido
     if (fila->inicio == NULL)
         fila->fim = NULL;
 
-    free(removido);
-
+    removido->prox = NULL;
     fila->tamanho--;
-
-    return participante;
+    return removido;
 }
 
 // Consulta o primeiro participante

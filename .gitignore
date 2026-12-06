@@ -1,0 +1,8 @@
+/build/
+/rpg
+/rpg.exe
+*.o
+*.d
+*.gcda
+*.gcno
+/savegame.dat*

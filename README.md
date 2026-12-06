@@ -1,86 +1,132 @@
-# ⚔️ RPG de Batalha por Turnos
+# RPG de Batalha por Turnos
 
-Projeto acadêmico desenvolvido em linguagem C, utilizando a biblioteca **Raylib** para criação de uma interface gráfica. O jogo consiste em um RPG de fantasia medieval com batalhas por turnos, gerenciamento de personagens, inventário e progressão.
+RPG medieval em C11 para a disciplina de Algoritmos. Forme uma equipe de cinco personagens, administre recursos e chegue à Fortaleza do Chefe. A interface Raylib funciona por mouse e teclado. O motor usa Fila, Lista encadeada ordenada e Pilha implementadas manualmente.
 
-## 🎮 Sobre o projeto
+![Menu principal do RPG](screenshots/menu.png)
 
-O jogador controlará uma equipe de seis personagens, podendo escolher entre sete classes diferentes. Cada personagem possuirá atributos próprios que influenciarão seu desempenho durante os combates.
+## Instalação e execução
 
-A campanha será dividida em três fases, com diferentes grupos de monstros e uma batalha final contra um chefe (Boss).
+### Windows com MSYS2 UCRT64
 
-As batalhas funcionarão por turnos, com a ordem de iniciativa definida inicialmente pela velocidade dos participantes.
+Abra o terminal **MSYS2 UCRT64**. Instale GCC, GNU Make, pkgconf e Raylib pelo [repositório oficial do MSYS2](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-raylib). Entre na pasta que contém o Makefile.
 
-## 🛡️ Classes disponíveis
+```sh
+pacman -S --needed make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-raylib
+make
+make test
+./rpg.exe
+```
 
-O jogador poderá escolher entre sete classes:
+Com GCC e Make nativos do UCRT64 no PATH, `mingw32-make SHELL=cmd.exe` é uma alternativa. Se instalou a Raylib fora do caminho padrão, informe `RAYLIB_CFLAGS` e `RAYLIB_LIBS` ao Makefile. O jogo salva no diretório de trabalho.
 
-- **Tank:** personagem especializado em resistir a danos.
-- **Cavaleiro:** combatente focado em ataque e defesa.
-- **Healer:** responsável pela cura e recuperação da equipe.
-- **Arqueiro:** especialista em ataques à distância.
-- **Mago:** utiliza magia e habilidades que consomem mana.
-- **Suporte:** auxilia os aliados por meio de habilidades de apoio.
-- **Assassino:** especializado em ataques rápidos e críticos.
+### Linux
 
-## 📊 Atributos dos personagens
+Instale GCC, GNU Make, pkg-config e Raylib 5.5 ou posterior com os cabeçalhos de desenvolvimento. Use o pacote da distribuição quando disponível ou siga a [instalação oficial da Raylib para GNU/Linux](https://github.com/raysan5/raylib/wiki/Working-on-GNU-Linux). Na pasta do projeto:
 
-Cada personagem possuirá os seguintes atributos:
+```sh
+make
+make test
+./rpg
+```
 
-- **HP (Health Points):** pontos de vida.
-- **MP (Mana Points):** pontos de mana.
-- **Ataque:** determina o potencial de dano causado.
-- **Defesa:** reduz o dano recebido.
-- **Velocidade:** influencia a ordem de iniciativa.
-- **Inteligência:** influencia habilidades mágicas.
-- **Sorte:** influencia acontecimentos aleatórios durante as batalhas.
+O jogo e `make test-interface` precisam de uma sessão gráfica compatível com OpenGL. Os testes do motor independem da Raylib. A validação desta entrega foi executada no Windows.
 
-## ⚔️ Sistema de batalha
-
-Durante seu turno, o jogador poderá realizar diferentes ações:
-
-- Atacar inimigos.
-- Defender-se.
-- Utilizar habilidades.
-- Consumir itens do inventário.
-
-Ao vencer uma fase, a equipe receberá recompensas, como pontos para distribuir nos atributos, equipamentos e novas habilidades.
-
-A campanha contará com três tentativas. Após três derrotas, a campanha será reiniciada.
-
-## 🧩 Estruturas de dados
-
-O projeto utilizará três estruturas de dados principais, implementadas em linguagem C:
-
-| Estrutura | Aplicação |
+| Comando | Finalidade |
 |---|---|
-| Fila | Controlar a ordem de iniciativa dos personagens e inimigos. |
-| Lista encadeada ordenada | Organizar os itens do inventário alfabeticamente. |
-| Pilha | Armazenar e controlar os efeitos temporários dos personagens. |
+| `make` | Compila e vincula o RPG. |
+| `make test` | Executa os testes do motor. |
+| `make test-interface` | Abre a janela de teste, percorre a campanha e gera capturas em `build/validacao/capturas/`. |
+| `make debug` | Gera um executável com símbolos em `build/debug/`. |
+| `make memcheck` | Executa os testes sob ASan e UBSan quando o GCC instalado fornece as bibliotecas necessárias. |
+| `make clean` | Remove o executável e a pasta de compilação. |
 
-Também será utilizada uma pilha adicional para armazenar os estados anteriores da batalha, permitindo desfazer o último turno.
+## Controles
 
-## 💾 Sistemas adicionais
+| Entrada | Ação |
+|---|---|
+| Mouse | Seleciona botões, personagens e alvos. |
+| Tab, Shift+Tab ou setas | Move o foco entre controles disponíveis. |
+| Enter | Aciona o controle em foco. |
+| Esc | Volta à tela anterior ou cancela a seleção do alvo. |
+| Espaço no replay | Pausa ou retoma a reprodução. |
 
-- **Salvar e carregar:** permite armazenar e recuperar o progresso da campanha.
-- **Log:** registra as ações realizadas durante os combates.
-- **Replay:** permite reproduzir as ações registradas no histórico.
-- **Aleatoriedade:** utilização de números aleatórios para determinar determinados valores e acontecimentos durante as partidas.
-- **Desfazer turno:** permite recuperar o estado anterior da batalha.
+## Personagens e classes
 
-## 🛠️ Tecnologias utilizadas
+| Personagem | Classe | Especialidade |
+|---|---|---|
+| Augusto | Tank | Sustenta golpes, fortalece aliados e pode atordoar. |
+| Valentim | Cavaleiro | Combina ataque físico e postura defensiva. |
+| Isadora | Healer | Cura, regeneração e cura em área. |
+| Gael | Arqueiro | Dano à distância, veneno e ataque em área. |
+| Morgana | Mago | Dano mágico, queimadura e enfraquecimento. |
+| Dante | Assassino | Dano físico rápido, veneno e atordoamento. |
 
-- Linguagem C
-- Biblioteca Raylib
-- Git e GitHub
+A formação de cinco entre seis preserva a seleção da versão inicial. Monstro e Chefe são classes internas.
 
-## 📁 Organização do projeto
+## Batalha e campanha
 
-O código será organizado em módulos, separando as responsabilidades de cada funcionalidade para facilitar o desenvolvimento, a manutenção e o trabalho em equipe.
+A iniciativa soma velocidade a um dado de 1 a 20. Os combatentes vivos voltam ao fim da Fila depois de agir. Ataques consideram ataque, defesa e chance de crítico. Defesa aumenta a defesa efetiva. Esquiva tem 50% de chance de evitar o primeiro golpe recebido antes do próximo turno. Habilidades gastam mana e podem atingir um aliado, um inimigo ou uma equipe. Atordoamento impede a ação pela duração restante. A Pilha controla veneno, queimadura, regeneração e bônus temporários.
 
-## 👥 Equipe
+| Fase | Adversários |
+|---|---|
+| Bosque dos Goblins | 5 goblins |
+| Ruínas do Vale | 3 orcs e 3 esqueletos |
+| Floresta Sombria | 4 lobisomens e 3 magos sombrios |
+| Fortaleza do Chefe | 1 orc, 1 esqueleto, 1 lobisomem e 1 chefe |
 
-Projeto acadêmico desenvolvido em grupo para a disciplina de Algoritmos.
+O jogador começa com três tentativas e três poções. Uma derrota desconta uma tentativa e permite disputar a mesma fase. Esgotar as tentativas reinicia a progressão com a mesma formação. Na vitória, a equipe recupera HP e MP, recebe níveis, obtém dois pontos para distribuir e pode receber um item sorteado. A partir do nível 2, é possível desbloquear habilidades na tela Evolução. O chefe usa habilidades próprias enquanto tiver mana.
 
-## 📌 Status do projeto
+O inventário é compartilhado. Poções recuperam HP e MP durante o turno. Armas, armaduras e acessórios são equipados no acampamento. Ao trocar um equipamento, a peça anterior retorna ao inventário.
 
-🚧 Em desenvolvimento.
+Cada batalha oferece três operações de **Desfazer**. A ação aliada mais recente é revertida pelos deltas de HP e MP, posturas, IDs de efeitos e unidade consumida. Dano ou cura já causado pelo efeito dessa ação também pode ser compensado. Ações inimigas e sua ordem permanecem registradas. Um combatente restaurado volta no final da fila. O histórico identifica os registros desfeitos e o replay permite avançar, retroceder, pausar e reiniciar.
+
+A tela Salvar está disponível entre batalhas. O arquivo `savegame.dat` v2 preserva fase, tentativas, vitórias, derrotas, equipe, níveis, atributos, HP/MP, habilidades, equipamentos, inventário, recompensas e histórico. A gravação usa um temporário e checksum. Uma falha de carregamento conserva o estado em memória.
+
+## Complexidade das estruturas
+
+Considerando `n` nós e nomes com tamanho fixo no programa:
+
+| Estrutura | Operação | Tempo no pior caso |
+|---|---|---|
+| Fila | Enfileirar no fim, retirar do início, consultar frente ou anexar um nó | O(1) |
+| Fila | Inserir por iniciativa, localizar o nó para anotar o dado, remover participante específico ou liberar | O(n) |
+| Lista | Buscar, inserir em ordem, remover, atualizar quantidade, consumir ou liberar | O(n) |
+| Pilha | Empilhar, desempilhar, consultar topo | O(1) |
+| Pilha | Buscar efeito mais forte, remover por tipo ou ID, atualizar duração, clonar ou liberar | O(n) |
+
+A rotação da Fila em um turno reaproveita o nó e custa O(1). Cada TAD usa O(n) de memória. Clonar a Pilha usa O(n) de memória adicional.
+
+## Diretórios e verificação
+
+| Caminho | Conteúdo |
+|---|---|
+| `src/interface/`, `src/main.c` | Telas, entrada e ponto de entrada. |
+| `src/campanha/` | Sessão, fases, tentativas, evolução e recompensas. |
+| `src/batalha/`, `src/inimigos/` | Turnos, habilidades, efeitos, IA e grupos adversários. |
+| `src/combatente/`, `src/personagens/`, `src/classesPerson/` | Combatentes, equipe e classes. |
+| `src/estruturas/` | Fila, Lista e Pilha. |
+| `src/historico/`, `src/savegame/` | Eventos, desfazer, replay e persistência. |
+| `tests/`, `docs/`, `screenshots/` | Testes, documentação e capturas do jogo. |
+
+[Auditoria](docs/AUDITORIA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Testes executados](docs/TESTES.md) · [Entrega](docs/ENTREGA.md) · [Progresso](PROGRESSO.md)
+
+## Capturas do jogo
+
+| Tela | Captura |
+|---|---|
+| Menu | [menu.png](screenshots/menu.png) |
+| Seleção | [selecao_personagens.png](screenshots/selecao_personagens.png) |
+| Batalha | [batalha.png](screenshots/batalha.png) |
+| Inventário | [inventario.png](screenshots/inventario.png) |
+| Recompensas | [recompensas.png](screenshots/recompensas.png) |
+| Histórico | [historico.png](screenshots/historico.png) |
+| Replay | [replay.png](screenshots/replay.png) |
+
+## Contribuições verificadas
+
+| Conta | Contribuições com registro no Git |
+|---|---|
+| `gcoimbra28` | Estrutura inicial e separação de classes e personagens. [Commit](https://github.com/gcoimbra28/projeto-rpg-algoritmos/commit/977de472f09a406408a0d8e95ab1c2115fc4d3fb) |
+| `KauanBarros-hub` | Módulos de inimigos e combatentes. [Commit](https://github.com/gcoimbra28/projeto-rpg-algoritmos/commit/af7dfe407e4fae340db658631968e51b5d301a90) |
+| `kauaasher` | Integração do combate, log e preparação do desfazer. [Combate](https://github.com/gcoimbra28/projeto-rpg-algoritmos/commit/9aaef6404688c3e02e7f231e3ed2cfbf00aa41e3) · [Log](https://github.com/gcoimbra28/projeto-rpg-algoritmos/commit/49085264599be75da58ae33d62273faa7c000e8d) |
+| `Wphenry82` | Fila de iniciativa, fases, campanha, recompensas e save inicial. [Fila](https://github.com/gcoimbra28/projeto-rpg-algoritmos/commit/4bacd5c290fa478eca56cf1d6198a6bbd0aa8850) · [Campanha](https://github.com/gcoimbra28/projeto-rpg-algoritmos/commit/773a58ae69159908491af16715d83d0cb65ab29a) · [Save inicial](https://github.com/gcoimbra28/projeto-rpg-algoritmos/commit/6f52b2a4540d16b7cf12d291452e1ca25fac05b1) |

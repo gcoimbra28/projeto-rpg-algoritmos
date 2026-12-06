@@ -1,81 +1,81 @@
 #ifndef COMBATENTE_H
 #define COMBATENTE_H
 
-#include <stdbool.h>
+#include "../classesPerson/classes.h"
+#include "../estruturas/lista.h"
+#include "../estruturas/pilha.h"
 
-/*
- * combatente.h
- * Estrutura comum a personagens e inimigos durante a batalha.
- * A fila de iniciativa (fila.h) usa apenas ponteiro para Combatente
- * (typedef struct Combatente Combatente;), por isso a definicao completa
- * fica neste modulo, de responsabilidade do sistema de combate.
- *
- * NAO altera fila.h / lista.h / pilha.h / desfazer.h.
- */
+#define MAX_NOME_PERSONAGEM 50
 
-#define COMBATENTE_NOME_MAX 50
+typedef struct Combatente Combatente;
 
 typedef enum {
-    COMB_PERSONAGEM = 0,
-    COMB_INIMIGO
-} TipoCombatente;
+    TIME_ALIADO = 0,
+    TIME_INIMIGO
+} TimeCombatente;
 
-/*
- * Campos de batalha compartilhados.
- * - efeitos: ponteiro opaco para a pilha de efeitos do participante
- *   (implementacao real fica em pilha.c do colega; aqui so guardamos o handle).
- * - origem: ponteiro para Personagem ou Inimigo (modulos de outros).
- */
-typedef struct Combatente {
-    TipoCombatente tipo;
-    char nome[COMBATENTE_NOME_MAX];
+typedef enum {
+    ATRIB_HP = 0,
+    ATRIB_MP,
+    ATRIB_ATAQUE,
+    ATRIB_DEFESA,
+    ATRIB_VELOCIDADE,
+    ATRIB_INTELIGENCIA,
+    ATRIB_SORTE
+} TipoAtributo;
 
-    int hp_atual;
-    int hp_max;
-    int mana_atual;   /* ou energia, conforme a classe/tipo */
-    int mana_max;
+/* Estado compartilhado por aliados e inimigos. */
+struct Combatente {
+    int id;
+    char nome[MAX_NOME_PERSONAGEM];
+    ClassePersonagem classe;
+    TimeCombatente time;
+    Atributos atributos;
 
-    int velocidade;
-    int inteligencia;
-    int sorte;
-    int ataque_base;
-    int defesa_base;
+    Habilidade habilidades[MAX_HABILIDADES];
+    int qtd_habilidades;
 
-    bool vivo;
-    bool defendendo;  /* se escolheu defender neste turno */
-    bool atordoado;   /* perde a vez enquanto durar o efeito */
+    Item arma;
+    int tem_arma;
+    Item armadura;
+    int tem_armadura;
+    Item acessorio;
+    int tem_acessorio;
 
-    int iniciativa;   /* valor calculado no inicio da batalha */
+    int nivel;
+    int defendendo;
+    int esquivando;
+    int turno_postura;
+    int vivo;
+    PilhaEfeitos efeitos;
+};
 
-    void *efeitos;    /* PilhaEfeitos* (definida em pilha.h do colega) */
-    void *origem;     /* Personagem* ou Inimigo* */
-} Combatente;
+/* Ciclo de vida */
+void combatente_inicializar(Combatente *c, int id, const char *nome,
+                            ClassePersonagem classe, TimeCombatente time);
+void combatente_criar_inimigo(Combatente *c, int id, const char *nome,
+                              int eh_boss, int fase);
+int combatente_clonar(const Combatente *origem, Combatente *destino);
+void combatente_liberar(Combatente *c);
 
-/* Inicializa campos basicos de um combatente (sem alocar efeitos). */
-void combatente_inicializar(Combatente *c,
-                            TipoCombatente tipo,
-                            const char *nome,
-                            int hp_max,
-                            int mana_max,
-                            int velocidade,
-                            int inteligencia,
-                            int sorte,
-                            int ataque_base,
-                            int defesa_base);
+/* Estado e atributos com equipamentos */
+int combatente_esta_vivo(const Combatente *c);
+int combatente_hp_max(const Combatente *c);
+int combatente_mp_max(const Combatente *c);
+int combatente_velocidade(const Combatente *c);
+int combatente_inteligencia(const Combatente *c);
+int combatente_sorte(const Combatente *c);
 
-/* Consultas / atualizacoes simples */
-bool combatente_esta_vivo(const Combatente *c);
-void combatente_receber_dano(Combatente *c, int dano);
-void combatente_curar(Combatente *c, int quantidade);
-void combatente_gastar_mana(Combatente *c, int quantidade);
-bool combatente_tem_mana(const Combatente *c, int quantidade);
+int combatente_alterar_hp(Combatente *c, int delta);
+int combatente_alterar_mp(Combatente *c, int delta);
 
-/* Flags de estado de turno */
-void combatente_set_defendendo(Combatente *c, bool valor);
-void combatente_set_atordoado(Combatente *c, bool valor);
-void combatente_limpar_flags_turno(Combatente *c);
+int combatente_ataque(const Combatente *c);
+int combatente_defesa(const Combatente *c);
 
-/* Calcula iniciativa = velocidade + valor_aleatorio (1..20). */
-int combatente_calcular_iniciativa(Combatente *c, int valor_aleatorio);
+/* Equipamentos e progressao */
+int combatente_equipar(Combatente *c, const Item *item,
+                       Item *anterior, int *tinha_anterior);
+int combatente_distribuir_atributo(Combatente *c, TipoAtributo atributo, int pontos);
+int combatente_desbloquear_habilidade(Combatente *c, int indice);
 
-#endif /* COMBATENTE_H */
+#endif
