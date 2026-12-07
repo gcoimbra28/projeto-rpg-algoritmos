@@ -28,6 +28,7 @@ typedef struct {
     Item recompensa;
     ResultadoCampanha resultado;
     int dificuldade;
+    int desfazer_usados;   /* na fase atual: vale mesmo tentando de novo ou carregando */
 } Jogo;
 
 void jogo_inicializar(Jogo *jogo);
@@ -43,6 +44,8 @@ int jogo_agir(Jogo *jogo, AcaoJogo acao, Combatente *alvo, int habilidade, const
 int jogo_desfazer(Jogo *jogo);
 int jogo_concluir_batalha(Jogo *jogo);
 int jogo_equipar(Jogo *jogo, int membro, const char *item);
+/* Usa uma poção ou Pena de Fênix em um membro, no acampamento. */
+int jogo_usar_item(Jogo *jogo, int membro, const char *item);
 int jogo_distribuir_ponto(Jogo *jogo, int membro, TipoAtributo atributo);
 int jogo_desbloquear(Jogo *jogo, int membro, int habilidade);
 const char *jogo_nome_fase(TipoFase fase);

@@ -365,6 +365,29 @@ static void frasco_redondo(Color liquido){
     px(5, 10, 1, 1, rgba(255, 255, 255, 120));
 }
 
+static void item_mana(void){ frasco_redondo(rgb(50, 110, 230)); px(9, 10, 1, 1, rgb(160, 200, 255)); }
+static void item_elixir(void){ frasco_redondo(rgb(170, 70, 220)); px(9, 10, 1, 1, rgb(255, 220, 110)); }
+
+static void item_pena(void){
+    Color fogo = rgb(255, 120, 40), ouro = rgb(255, 210, 90);
+    for(int i = 0; i < 12; i++){
+        int larg = i < 2 ? 1 : i < 9 ? 4 : 2;
+        px(2 + i, 13 - i - larg / 2, 1, larg + 1, i % 3 ? fogo : tom(fogo, 0.8f));
+        px(2 + i, 13 - i, 1, 1, ouro);
+    }
+    px(1, 14, 1, 1, ouro); px(0, 15, 1, 1, ouro);
+}
+
+static Color TECIDO;
+static void item_armadura(void){
+    px(3, 2, 3, 4, TECIDO); px(10, 2, 3, 4, TECIDO);
+    px(1, 3, 3, 4, tom(TECIDO, 0.8f)); px(12, 3, 3, 4, tom(TECIDO, 0.8f));
+    px(4, 4, 8, 10, TECIDO);
+    px(6, 2, 4, 2, rgb(30, 26, 40));
+    px(10, 5, 2, 9, tom(TECIDO, 0.75f));
+    px(4, 11, 8, 1, rgb(230, 190, 80)); px(5, 5, 1, 5, tom(TECIDO, 1.3f));
+}
+
 static void item_vida(void){ frasco_redondo(rgb(214, 38, 62)); px(9, 10, 1, 1, rgb(255, 150, 160)); }
 
 
@@ -474,8 +497,21 @@ static void desenhar_icone(void (*f)(void), float x, float y, float escala){
 
 void sprite_item(const char *nome, float x, float y, float escala, float t){
     void (*f)(void) = item_bolsa;
-    if(strncmp(nome, "Pocao", 5) == 0) f = item_vida;
-    else if(strncmp(nome, "Amuleto", 7) == 0) f = item_amuleto;
+    JOIA = strstr(nome, "Lend") ? rgb(255, 190, 60) : rgb(120, 200, 230);
+    TECIDO = rgb(170, 178, 196);
+    if(strcmp(nome, "Poção de Mana") == 0) f = item_mana;
+    else if(strncmp(nome, "Pocao", 5) == 0) f = item_vida;
+    else if(strcmp(nome, "Elixir") == 0) f = item_elixir;
+    else if(strncmp(nome, "Pena", 4) == 0) f = item_pena;
+    else if(strncmp(nome, "Armadura", 8) == 0) f = item_armadura;
+    else if(strncmp(nome, "Couro", 5) == 0){ TECIDO = rgb(150, 100, 60); f = item_armadura; }
+    else if(strncmp(nome, "Manto", 5) == 0){ TECIDO = rgb(110, 80, 190); f = item_armadura; }
+    else if(strncmp(nome, "Escudo", 6) == 0) f = arma_escudo;
+    else if(strncmp(nome, "Cajado", 6) == 0) f = arma_cajado;
+    else if(strncmp(nome, "Arco", 4) == 0) f = arma_arco;
+    else if(strncmp(nome, "Cetro", 5) == 0) f = arma_cetro;
+    else if(strncmp(nome, "Adaga", 5) == 0) f = arma_katar;
+    else if(strncmp(nome, "Amuleto", 7) == 0 || strncmp(nome, "Anel", 4) == 0) f = item_amuleto;
     else if(strncmp(nome, "Espada", 6) == 0){
         JOIA = strstr(nome, "Lendaria") ? rgb(255, 190, 60) : rgb(200, 200, 210);
         f = arma_espada;

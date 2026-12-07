@@ -10,6 +10,7 @@
 #define ARMA 2
 #define ARMADURA 3
 #define EQUIPAMENTO 4
+#define REVIVER 5   // Levanta um aliado caído, no acampamento
 
 // Estrutura que representa um item
 typedef struct

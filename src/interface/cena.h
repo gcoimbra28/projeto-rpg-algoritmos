@@ -6,7 +6,7 @@
 #include "raylib.h"
 #include "sprites.h"
 
-enum { ELEM_FISICO, ELEM_FOGO, ELEM_GELO, ELEM_SAGRADO, ELEM_SOMBRA, ELEM_VENENO, ELEM_TOTAL };
+#include "../batalha/elementos.h"
 enum { FORMA_ORBE, FORMA_FLECHA, FORMA_ADAGA, FORMA_BOLA_FOGO, FORMA_ESTILHACO, FORMA_LUZ, FORMA_SOPRO, FORMA_GOLPE };
 
 Color cena_cor(int elemento);

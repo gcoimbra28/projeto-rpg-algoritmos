@@ -16,6 +16,8 @@ void equipe_inicializar(Equipe *equipe);
 int equipe_adicionar(Equipe *equipe, const char *nome, ClassePersonagem classe);
 int equipe_todos_derrotados(const Equipe *equipe);
 void equipe_restaurar(Equipe *equipe);
+/* Encerra posturas e efeitos sem mexer em vida e mana. */
+void equipe_limpar_combate(Equipe *equipe);
 void equipe_liberar(Equipe *equipe);
 
 const char *personagem_nome_classe(ClassePersonagem classe);

@@ -475,6 +475,8 @@ static void resumo_habilidade(const Habilidade *h, int x, int y, int largura)
     size_t n = strlen(linha);
     if (h->poder > 0)
         n += (size_t)snprintf(linha + n, sizeof(linha) - n, " · poder %d", h->poder);
+    if (h->poder > 0 && h->tipo != HAB_CURA)
+        n += (size_t)snprintf(linha + n, sizeof(linha) - n, " · %s", elemento_nome(h->elemento));
     if (h->tipo_efeito != 0)
         snprintf(linha + n, sizeof(linha) - n, " · %s (%d t)", efeito_nome(h->tipo_efeito), h->duracao_efeito);
     txt_limite(linha, x, y, 15, largura, suave);
@@ -532,11 +534,11 @@ static void selecao(Interface *ui)
     for (int i = 0; i < total; ++i)
     {
         const Habilidade *h = &habilidades[i];
-        int y = 362 + 51 * i;
+        int y = 360 + 42 * i;
         txt(acentuar(h->nome), 714, y, 18, claro);
         if (h->nivel_minimo > 1)
             txt(TextFormat("libera no nível %d", h->nivel_minimo), 724 + medir(acentuar(h->nome), 18), y + 2, 15, dourado);
-        resumo_habilidade(h, 714, y + 22, 510);
+        resumo_habilidade(h, 714, y + 20, 510);
     }
 
     txt("Dificuldade", 40, 590, 18, suave);
@@ -556,6 +558,12 @@ static void selecao(Interface *ui)
 
 /* ---------- Acampamento ---------- */
 
+static void lapide(Vector3 p)
+{
+    DrawCube((Vector3){p.x, 0.45f, p.z}, 0.6f, 0.9f, 0.2f, (Color){120, 120, 130, 255});
+    DrawCube((Vector3){p.x, 0.62f, p.z + 0.11f}, 0.4f, 0.08f, 0.02f, (Color){60, 60, 70, 255});
+}
+
 static void acampamento(Interface *ui)
 {
     const Campanha *c = &ui->jogo.campanha;
@@ -567,6 +575,11 @@ static void acampamento(Interface *ui)
     static const Vector3 lugar[MAX_EQUIPE] = {{-4.6f, 0, 0.6f}, {-2.5f, 0, -1.2f}, {0, 0, -2.2f}, {2.5f, 0, -1.2f}, {4.6f, 0, 0.6f}};
     for (int i = 0; i < ui->jogo.equipe.quantidade; ++i)
     {
+        if (!combatente_esta_vivo(&ui->jogo.equipe.membros[i]))
+        {
+            lapide(lugar[i]);
+            continue;
+        }
         cena_sombra(lugar[i], 0.45f);
         cena_boneco(ui->camera, lugar[i], ALTURA_HEROI, true, ui->jogo.equipe.membros[i].classe, i > 2, POSE_PARADO, ui->tempo + (float)i, 255);
     }
@@ -575,7 +588,7 @@ static void acampamento(Interface *ui)
     DrawRectangleGradientV(0, 0, LARGURA, 240, (Color){8, 10, 20, 240}, (Color){8, 10, 20, 0});
     DrawRectangleGradientV(0, 480, LARGURA, 320, (Color){8, 10, 20, 0}, (Color){8, 10, 20, 245});
 
-    titulo("Acampamento", final ? "O Chefe foi derrotado. Campanha concluída!" : "Prepare a equipe para o próximo confronto.");
+    titulo("Acampamento", final ? "O Chefe foi derrotado. Campanha concluída!" : "Vida e mana não voltam sozinhas: use poções no Inventário antes de partir.");
     txt(TextFormat("Dificuldade: %s", dificuldade(ui->jogo.dificuldade)->nome), 900, 36, 18, suave);
     txt("Tentativas", 900, 66, 18, suave);
     for (int i = 0; i < MAX_TENTATIVAS; ++i)
@@ -601,8 +614,9 @@ static void acampamento(Interface *ui)
         quadro(r, painel);
         retrato(m, (int)r.x + 10, (int)r.y + 14, 74, 0);
         txt(m->nome, (int)r.x + 96, (int)r.y + 10, 20, claro);
-        txt(TextFormat("%s · Nv. %d", classe_nome(m->classe), m->nivel), (int)r.x + 96, (int)r.y + 35, 15, dourado);
-        barra((int)r.x + 96, (int)r.y + 62, 122, m->atributos.hp, combatente_hp_max(m), verde);
+        txt(combatente_esta_vivo(m) ? TextFormat("%s · Nv. %d", classe_nome(m->classe), m->nivel) : "Caído", (int)r.x + 96, (int)r.y + 35, 15,
+            combatente_esta_vivo(m) ? dourado : vermelho);
+        barra((int)r.x + 96, (int)r.y + 62, 122, m->atributos.hp, combatente_hp_max(m), cor_vida(m->atributos.hp, combatente_hp_max(m)));
         barra((int)r.x + 96, (int)r.y + 78, 122, m->atributos.mp, combatente_mp_max(m), azul);
     }
     int pontos = ui->jogo.equipe.pontos_atributo;
@@ -688,14 +702,17 @@ static void mapa(Interface *ui)
         cena_sombra(p, tipo == MON_CHEFE ? 0.9f : 0.5f);
         cena_boneco(ui->camera, p, cena_altura_monstro(tipo) * 0.9f, false, tipo, false, POSE_PARADO, ui->tempo + (float)i * 0.3f, 255);
     }
-    for (int i = j->equipe.quantidade - 1; i >= 0; --i)
+    int vivos = 0;
+    for (int n = 0; n < j->equipe.quantidade; ++n)
     {
-        int k = i * 13;
+        if (!combatente_esta_vivo(&j->equipe.membros[n]))
+            continue;
+        int i = vivos++, k = i * 13;
         Vector3 p = {m->rastro_x[k] * QUADRO, 0, m->rastro_y[k] * QUADRO};
         if (i == 0)
             p = lider;
         cena_sombra(p, 0.42f);
-        cena_boneco(ui->camera, p, ALTURA_HEROI * 0.9f, true, j->equipe.membros[i].classe, m->esquerda,
+        cena_boneco(ui->camera, p, ALTURA_HEROI * 0.9f, true, j->equipe.membros[n].classe, m->esquerda,
                     m->andando ? POSE_ANDAR : POSE_PARADO, ui->tempo + (float)i * 0.2f, 255);
     }
     cenario_ambiente(lider, 9, ui->tempo);
@@ -803,18 +820,12 @@ static void flutuar(Interface *ui, const Combatente *c, const char *texto, Color
 
 static int elemento_de(const NoLog *n, const Combatente *ator)
 {
-    const char *d = n->descricao;
-    if (strstr(d, "Fogo") || strstr(d, "Ignea") || strstr(d, "Chama"))
-        return ELEM_FOGO;
-    if (strstr(d, "Toxica") || strstr(d, "Venenosa"))
-        return ELEM_VENENO;
-    if (strstr(d, "Arcano") || strstr(d, "Maldi") || strstr(d, "Sombrio"))
-        return ELEM_SOMBRA;
     if (ator == NULL)
         return ELEM_FISICO;
-    if (ator->time == TIME_ALIADO)
-        return ator->classe == CLASSE_HEALER ? ELEM_SAGRADO : (ator->classe == CLASSE_MAGO ? ELEM_GELO : ELEM_FISICO);
-    return tipo_monstro(ator->nome) == MON_MAGO_SOMBRIO ? ELEM_SOMBRA : ELEM_FISICO;
+    for (int i = 0; i < ator->qtd_habilidades; ++i)
+        if (strcmp(ator->habilidades[i].nome, n->descricao) == 0)
+            return ator->habilidades[i].elemento;
+    return elemento_ataque(ator);
 }
 
 static int forma_de(const Combatente *ator, int elemento)
@@ -899,7 +910,7 @@ static void animar_evento(Interface *ui, const NoLog *n)
     case LOG_DANO:
         if (alvo != NULL)
         {
-            int veneno = strstr(n->descricao, "Venen") || strstr(n->descricao, "Toxic");
+            int veneno = strstr(n->descricao, "Venen") || strstr(n->descricao, "Toxic") || strstr(n->descricao, "Tóxic");
             cena_explosao(meio, veneno ? ELEM_VENENO : ELEM_FOGO);
             som_acertar(veneno ? ELEM_VENENO : ELEM_FOGO);
             ui->anim[alvo->id].ferido = 1;
@@ -937,6 +948,12 @@ static void animar_evento(Interface *ui, const NoLog *n)
     case LOG_PASSAGEM_RODADA:
         if (ator != NULL)
             flutuar(ui, ator, "Atordoado", dourado, 0);
+        break;
+    case LOG_OUTRO:
+        if (alvo != NULL && strcmp(n->descricao, "Golpe na fraqueza") == 0)
+            flutuar(ui, alvo, "FRAQUEZA!", ciano, 0.3f);
+        else if (alvo != NULL && strcmp(n->descricao, "Resistiu ao golpe") == 0)
+            flutuar(ui, alvo, "Resistiu", suave, 0.3f);
         break;
     case LOG_DERROTA:
         if (alvo != NULL)
@@ -1034,10 +1051,7 @@ static void combatente_3d(Interface *ui, Combatente *c)
             cena_boneco(ui->camera, (Vector3){p.x, (a->caindo - 1) * 0.4f, p.z}, altura_de(c), aliado, tipo, aliado,
                         POSE_DANO, 0.2f, (unsigned char)(255 * a->caindo));
         else if (aliado)
-        {
-            DrawCube((Vector3){p.x, 0.45f, p.z}, 0.6f, 0.9f, 0.2f, (Color){120, 120, 130, 255});
-            DrawCube((Vector3){p.x, 0.62f, p.z + 0.11f}, 0.4f, 0.08f, 0.02f, (Color){60, 60, 70, 255});
-        }
+            lapide(p);
         return;
     }
     float raio = c->classe == CLASSE_BOSS ? 1.2f : 0.55f;
@@ -1077,6 +1091,28 @@ static Color efeito_cor(int tipo)
     }
 }
 
+/* "Fogo, Veneno": elementos que o teste aceita para o inimigo. */
+static const char *elementos_de(const Combatente *c, int (*teste)(const Combatente *, int), char *lista, size_t tamanho)
+{
+    lista[0] = '\0';
+    for (int e = 0; e < ELEM_TOTAL; ++e)
+        if (teste(c, e))
+            snprintf(lista + strlen(lista), tamanho - strlen(lista), "%s%s", lista[0] ? ", " : "", elemento_nome(e));
+    return lista;
+}
+
+/* Elemento do golpe que o jogador está mirando, ou -1. */
+static int elemento_mirado(const Interface *ui)
+{
+    const Combatente *a = ui->jogo.atual;
+    if (!ui->jogo.turno_aliado || a == NULL || ui->selecao == LIVRE)
+        return -1;
+    if (ui->selecao == ATAQUE)
+        return elemento_ataque(a);
+    const Habilidade *h = &a->habilidades[ui->habilidade];
+    return h->tipo == HAB_DANO_FISICO || h->tipo == HAB_DANO_MAGICO ? h->elemento : -1;
+}
+
 static void rotulo(Interface *ui, Combatente *c)
 {
     if (!combatente_esta_vivo(c))
@@ -1094,6 +1130,11 @@ static void rotulo(Interface *ui, Combatente *c)
         else
             *nivel = '\0';
     }
+    int mirado = elemento_mirado(ui);
+    if (mirado >= 0 && elemento_fraco(c, mirado))
+        txt_cena("FRACO x1,5", cx, y - 40, 17, ciano);
+    else if (mirado >= 0 && elemento_resiste(c, mirado))
+        txt_cena("RESISTE x0,5", cx, y - 40, 15, suave);
     txt_cena(nome, cx, y - 20, 16, c->time == TIME_ALIADO ? claro : (Color){255, 186, 186, 255});
     float w = c->classe == CLASSE_BOSS ? 150 : 78;
     barra_alta((float)cx - w / 2, (float)y, w, 9, ui->anim[c->id].vida_suave, combatente_hp_max(c),
@@ -1112,7 +1153,11 @@ static void ficha(Interface *ui, Combatente *c)
     for (const Efeito *e = c->efeitos.topo; e != NULL && linhas < 5; e = e->prox)
         ++linhas;
     int postura = c->defendendo || c->esquivando;
-    int x = (int)ui->mouse.x + 18, y = (int)ui->mouse.y - 20, h = 92 + (linhas + postura) * 20;
+    char fraco[80], resiste[80];
+    elementos_de(c, elemento_fraco, fraco, sizeof(fraco));
+    elementos_de(c, elemento_resiste, resiste, sizeof(resiste));
+    int extras = (fraco[0] != '\0') + (resiste[0] != '\0');
+    int x = (int)ui->mouse.x + 18, y = (int)ui->mouse.y - 20, h = 92 + (linhas + postura + extras) * 20;
     if (x + 290 > LARGURA)
         x = (int)ui->mouse.x - 306;
     if (y + h > 560)
@@ -1122,6 +1167,16 @@ static void ficha(Interface *ui, Combatente *c)
     txt(TextFormat("HP %d/%d     MP %d/%d", c->atributos.hp, combatente_hp_max(c), c->atributos.mp, combatente_mp_max(c)), x + 14, y + 36, 16, claro);
     txt(TextFormat("Ataque %d     Defesa %d", batalha_ataque_efetivo(c), batalha_defesa_efetiva(c)), x + 14, y + 60, 16, suave);
     y += 84;
+    if (fraco[0] != '\0')
+    {
+        txt(TextFormat("Fraco contra: %s", fraco), x + 14, y, 15, ciano);
+        y += 20;
+    }
+    if (resiste[0] != '\0')
+    {
+        txt(TextFormat("Resiste a: %s", resiste), x + 14, y, 15, vermelho);
+        y += 20;
+    }
     if (postura)
     {
         txt(c->defendendo ? "Postura defensiva" : "Esquiva preparada", x + 14, y, 15, azul);
@@ -1214,17 +1269,31 @@ static void painel_acoes(Interface *ui)
             Rectangle r = caixa(408 + (i % 2) * 234, 594 + (i / 2) * 50, 228, 44);
             botao(ui, r, nome, pode, 0, HABILIDADE_0 + i);
             if (CheckCollisionPointRec(ui->mouse, r))
-                resumo_habilidade(h, 412, 700, 456);
+                resumo_habilidade(h, 412, 754, 456);
         }
-        botao(ui, caixa(408, 732, 464, 46), "Voltar", 1, 0, VOLTAR);
+        botao(ui, caixa(642, 694, 228, 44), "Voltar", 1, 0, VOLTAR);
         return;
     }
     if (ui->selecao != LIVRE)
     {
-        txt_centro("Escolha o alvo", caixa(398, 604, 484, 40), 28, dourado);
+        txt_centro("Escolha o alvo", caixa(398, 590, 484, 32), 24, dourado);
         txt_centro(ui->selecao == ATAQUE ? "Ataque básico" : acentuar(c != NULL ? c->habilidades[ui->habilidade].nome : ""),
-                   caixa(398, 646, 484, 24), 18, suave);
-        botao(ui, caixa(498, 712, 284, 52), "Cancelar", 1, 0, VOLTAR);
+                   caixa(398, 622, 484, 22), 17, suave);
+        /* fraquezas de cada tipo de inimigo vivo */
+        int vistos = 0, linha = 0;
+        for (int i = 0; elemento_mirado(ui) >= 0 && i < j->batalha.qtd_inimigos; ++i)
+        {
+            const Combatente *e = &j->batalha.inimigos[i];
+            int tipo = tipo_monstro(e->nome);
+            if (!combatente_esta_vivo(e) || (vistos >> tipo) & 1)
+                continue;
+            vistos |= 1 << tipo;
+            char fraco[80];
+            txt_centro(TextFormat("%s: fraco contra %s", inimigo_nome_tipo((TipoInimigo)(INIM_GOBLIN + tipo)),
+                                  elementos_de(e, elemento_fraco, fraco, sizeof(fraco))),
+                       caixa(398, 648 + 19 * linha++, 484, 18), 16, ciano);
+        }
+        botao(ui, caixa(498, 734, 284, 44), "Cancelar", 1, 0, VOLTAR);
         return;
     }
     txt_centro(c == NULL ? "..." : (ativo ? TextFormat("Vez de %s", c->nome) : c->nome), caixa(398, 590, 484, 30), 20,
@@ -1320,6 +1389,7 @@ static const char *nome_item_tipo(const Item *item)
     switch (item->tipo)
     {
     case POCAO: return "Poção";
+    case REVIVER: return "Reviver";
     case ARMA: return "Arma";
     case ARMADURA: return "Armadura";
     default: return "Acessório";
@@ -1344,9 +1414,15 @@ static int pode_pocao(const Jogo *j, const Item *i)
 
 static void descricao_item(const Item *i, int x, int y)
 {
+    if (i->tipo == REVIVER)
+    {
+        txt("Levanta um aliado caído com metade da vida (no acampamento)", x, y, 16, suave);
+        return;
+    }
     if (i->tipo == POCAO)
     {
-        txt(TextFormat("Recupera %d HP e %d MP", i->recupera_hp, i->recupera_mana), x, y, 16, suave);
+        txt(i->recupera_hp == 0 ? TextFormat("Recupera %d MP", i->recupera_mana)
+                                : TextFormat("Recupera %d HP e %d MP", i->recupera_hp, i->recupera_mana), x, y, 16, suave);
         return;
     }
     const char *nomes[] = {"Ataque", "Defesa", "Vida", "Mana", "Velocidade", "Inteligência", "Sorte"};
@@ -1361,6 +1437,30 @@ static void descricao_item(const Item *i, int x, int y)
         }
 }
 
+/* O que o botão do inventário faz com o item no acampamento (NULL = nada). */
+static const char *acao_acampamento(const Combatente *c, const Item *i)
+{
+    if (i->tipo == REVIVER)
+        return combatente_esta_vivo(c) ? NULL : "Levantar";
+    if (i->tipo == POCAO)
+        return combatente_esta_vivo(c) &&
+               ((i->recupera_hp > 0 && c->atributos.hp < combatente_hp_max(c)) ||
+                (i->recupera_mana > 0 && c->atributos.mp < combatente_mp_max(c))) ? "Usar" : NULL;
+    return recompensas_classe_pode_usar(i->nome, c->classe) ? "Equipar" : NULL;
+}
+
+/* "Tank e Cavaleiro": as classes que podem usar o item. */
+static const char *classes_do_item(const Item *i)
+{
+    static char lista[80];
+    lista[0] = '\0';
+    for (int c = CLASSE_TANK; c <= CLASSE_ASSASSINO; ++c)
+        if (recompensas_classe_pode_usar(i->nome, c))
+            snprintf(lista + strlen(lista), sizeof(lista) - strlen(lista), "%s%s", lista[0] ? ", " : "Só ",
+                     classe_nome((ClassePersonagem)c));
+    return lista;
+}
+
 static void escolher_membro(Interface *ui)
 {
     for (int i = 0; i < ui->jogo.equipe.quantidade; ++i)
@@ -1373,8 +1473,11 @@ static void escolher_membro(Interface *ui)
         if (ui->membro == i || foco)
             borda(r, 2.5f, ui->membro == i ? dourado : ciano);
         retrato(c, (int)r.x + 8, (int)r.y + 8, 56, 0);
-        txt(c->nome, (int)r.x + 76, (int)r.y + 14, 20, claro);
-        txt(TextFormat("%s · Nv. %d", classe_nome(c->classe), c->nivel), (int)r.x + 76, (int)r.y + 41, 15, dourado);
+        txt(c->nome, (int)r.x + 76, (int)r.y + 8, 19, claro);
+        txt(combatente_esta_vivo(c) ? TextFormat("%s · Nv. %d", classe_nome(c->classe), c->nivel) : "Caído",
+            (int)r.x + 76, (int)r.y + 30, 14, combatente_esta_vivo(c) ? dourado : vermelho);
+        barra((int)r.x + 76, (int)r.y + 49, 144, c->atributos.hp, combatente_hp_max(c), cor_vida(c->atributos.hp, combatente_hp_max(c)));
+        barra((int)r.x + 76, (int)r.y + 59, 144, c->atributos.mp, combatente_mp_max(c), azul);
     }
 }
 
@@ -1386,7 +1489,7 @@ static void inventario(Interface *ui)
     fundo_animado(ui);
     titulo("Inventário", batalha_ativa
            ? (j->atual != NULL ? TextFormat("Poções para %s", j->atual->nome) : "Poções disponíveis para a equipe")
-           : "Selecione quem vai receber o equipamento.");
+           : "Escolha o personagem e use poções ou equipe itens.");
     if (!batalha_ativa)
         escolher_membro(ui);
 
@@ -1406,9 +1509,14 @@ static void inventario(Interface *ui)
             strstr(item->nome, "Lendaria") ? dourado : claro);
         descricao_item(item, 130, y + 40);
         txt(nome_item_tipo(item), 780, y + 25, 18, suave);
-        int ativo = batalha_ativa ? pode_pocao(j, item) : item->tipo != POCAO;
-        const char *acao = batalha_ativa ? (item->tipo == POCAO ? "Usar poção" : "Equipe no acampamento")
-                                        : (item->tipo == POCAO ? "Use em batalha" : "Equipar");
+        const Combatente *dono = &j->equipe.membros[ui->membro];
+        const char *no_acampamento = acao_acampamento(dono, item);
+        int ativo = batalha_ativa ? pode_pocao(j, item) : no_acampamento != NULL;
+        const char *acao = batalha_ativa ? (item->tipo == POCAO ? "Usar poção" : "Só no acampamento")
+            : (ativo ? no_acampamento : (item->tipo == POCAO ? "Já está cheio" :
+               (item->tipo == REVIVER ? "Ninguém caído aqui" : classes_do_item(item))));
+        if (!batalha_ativa && item->tipo == POCAO && !combatente_esta_vivo(dono))
+            acao = "Personagem caído";
         botao(ui, caixa(966, y + 11, 258, 48), acao, ativo, ativo, ITEM_0 + i);
     }
     botao(ui, caixa(40, 694, 180, 50), "Voltar", 1, 0, VOLTAR);
@@ -1446,9 +1554,9 @@ static void evolucao(Interface *ui)
     for (int i = 0; i < c->qtd_habilidades; ++i)
     {
         const Habilidade *h = &c->habilidades[i];
-        int y = 256 + 60 * i;
+        int y = 254 + 50 * i;
         txt(acentuar(h->nome), 496, y, 20, h->desbloqueada ? claro : suave);
-        resumo_habilidade(h, 496, y + 25, 560);
+        resumo_habilidade(h, 496, y + 24, 590);
         const char *estado = h->desbloqueada ? "Disponível" : TextFormat("Nível %d", h->nivel_minimo);
         Rectangle r = caixa(1100, y + 6, 122, 32);
         DrawRectangleRounded(r, 1, 8, h->desbloqueada ? (Color){30, 74, 60, 255} : (Color){44, 46, 64, 255});
@@ -1487,7 +1595,7 @@ static void resultado(Interface *ui)
         DrawRectanglePro((Rectangle){x, y, 9, 5}, (Vector2){4, 2}, ui->tempo * 200 + (float)i * 40, cores[i % 5]);
     }
     txt_centro(ganhou ? (final ? "CAMPANHA CONCLUÍDA!" : "VITÓRIA!") : "A EQUIPE CAIU", caixa(0, 60, LARGURA, 80), 68, ganhou ? dourado : vermelho);
-    txt_centro(ganhou ? (final ? "A fortaleza caiu e o Chefe foi derrotado." : "A equipe descansou para a próxima fase.")
+    txt_centro(ganhou ? (final ? "A fortaleza caiu e o Chefe foi derrotado." : "Vida e mana não voltam sozinhas. Cuide da equipe antes da próxima fase.")
                       : (j->resultado == CAMPANHA_REINICIADA ? "Tentativas esgotadas. A campanha voltou à primeira fase."
                                                              : "Respire fundo: a fase pode ser tentada de novo."),
                caixa(0, 144, LARGURA, 30), 22, claro);
@@ -1503,16 +1611,18 @@ static void resultado(Interface *ui)
     {
         txt("+1 nível para cada personagem", 320, 492, 21, verde);
         txt("+2 pontos de atributo para a equipe", 320, 522, 21, verde);
+        if (!final)
+            txt(TextFormat("+%d Poções de Cura, +%d de Mana e 1 Pena de Fênix", dificuldade(j->dificuldade)->pocoes, dificuldade(j->dificuldade)->pocoes), 320, 552, 21, verde);
         int nivel = j->campanha.vitorias + 1, novas = 0;
         for (int i = 0; i < j->equipe.quantidade; ++i)
             for (int h = 0; h < j->equipe.membros[i].qtd_habilidades; ++h)
                 novas += nivel > 1 && j->equipe.membros[i].habilidades[h].nivel_minimo == nivel;
         if (novas > 0)
-            txt(TextFormat("%d habilidade(s) nova(s) liberada(s)!", novas), 320, 552, 21, ciano);
+            txt(TextFormat("%d habilidade(s) nova(s) liberada(s)!", novas), 320, 582, 21, ciano);
         if (j->tem_recompensa)
         {
-            sprite_item(j->recompensa.nome, 870, 490, 5, ui->tempo);
-            txt_centro(acentuar(j->recompensa.nome), caixa(770, 545, 200, 30), 19, claro);
+            sprite_item(j->recompensa.nome, 870, 470, 5, ui->tempo);
+            txt_centro(acentuar(j->recompensa.nome), caixa(770, 514, 200, 30), 18, claro);
         }
     }
     else
@@ -1661,16 +1771,58 @@ static void tela_arquivo(Interface *ui, int salvar)
     botao(ui, caixa(40, 694, 180, 50), "Voltar", 1, 0, VOLTAR);
 }
 
+/* Janela sem borda do tamanho do monitor: volta ao modo janela sem trocar a resolução. */
+#ifndef PLATFORM_WEB
+static int tela_cheia;
+#endif
+
+static int em_tela_cheia(void)
+{
+#ifdef PLATFORM_WEB
+    return IsWindowFullscreen();
+#else
+    return tela_cheia;
+#endif
+}
+
+static void alternar_tela_cheia(void)
+{
+#ifdef PLATFORM_WEB
+    ToggleFullscreen();
+#else
+    static Rectangle janela;
+    if (!tela_cheia)
+    {
+        if (IsWindowMaximized())
+            RestoreWindow();
+        Vector2 p = GetWindowPosition();
+        janela = (Rectangle){p.x, p.y, (float)GetScreenWidth(), (float)GetScreenHeight()};
+        int m = GetCurrentMonitor();
+        Vector2 canto_monitor = GetMonitorPosition(m);
+        SetWindowState(FLAG_WINDOW_UNDECORATED);
+        SetWindowSize(GetMonitorWidth(m), GetMonitorHeight(m));
+        SetWindowPosition((int)canto_monitor.x, (int)canto_monitor.y);
+    }
+    else
+    {
+        ClearWindowState(FLAG_WINDOW_UNDECORATED);
+        SetWindowSize((int)janela.width, (int)janela.height);
+        SetWindowPosition((int)janela.x, (int)janela.y);
+    }
+    tela_cheia = !tela_cheia;
+#endif
+}
+
 static void configuracoes(Interface *ui)
 {
     fundo_animado(ui);
     titulo("Configurações", NULL);
-    const char *nomes[] = {"Modo de exibição", "Velocidade dos turnos e do replay", "Volume da música", "Volume dos efeitos", "Efeitos visuais (luz e foco)"};
+    const char *nomes[] = {"Modo de exibição (F11)", "Velocidade dos turnos e do replay", "Volume da música", "Volume dos efeitos", "Efeitos visuais (luz e foco)"};
     const int acoes[] = {TELA_CHEIA, TROCAR_VELOCIDADE, VOLUME_MUSICA, VOLUME_EFEITOS, TROCAR_VISUAL};
     for (int i = 0; i < 5; ++i)
     {
         int y = 130 + i * 92;
-        const char *valor = IsWindowFullscreen() ? "Tela cheia" : "Janela";
+        const char *valor = em_tela_cheia() ? "Tela cheia" : "Janela";
         if (i == 1)
             valor = ui->rapido ? "Rápida" : "Normal";
         if (i == 2)
@@ -1830,10 +1982,12 @@ static void comandos_de_lista(Interface *ui, int comando)
         else
         {
             Item item = no->item;
-            if (jogo_equipar(j, ui->membro, item.nome))
-                mensagem(ui, TextFormat("%s equipou %s.", j->equipe.membros[ui->membro].nome, item.nome));
+            if (jogo_usar_item(j, ui->membro, item.nome))
+                mensagem(ui, TextFormat("%s usou %s.", j->equipe.membros[ui->membro].nome, acentuar(item.nome)));
+            else if (jogo_equipar(j, ui->membro, item.nome))
+                mensagem(ui, TextFormat("%s equipou %s.", j->equipe.membros[ui->membro].nome, acentuar(item.nome)));
             else
-                mensagem(ui, "Equipamento indisponível.");
+                mensagem(ui, "Este personagem não pode usar esse item.");
             if (ui->pagina > 0 && ui->pagina * ITENS_POR_PAGINA >= j->inventario.tamanho)
                 --ui->pagina;
         }
@@ -1991,7 +2145,7 @@ static void executar(Interface *ui, int comando)
         }
         break;
     case PROSSEGUIR: abrir(ui, ACAMPAMENTO); break;
-    case TELA_CHEIA: ToggleFullscreen(); break;
+    case TELA_CHEIA: alternar_tela_cheia(); break;
     case TROCAR_VELOCIDADE: ui->rapido = !ui->rapido; break;
     default: comandos_de_lista(ui, comando); break;
     }
@@ -2004,6 +2158,8 @@ static void atalhos(Interface *ui)
         executar(ui, VOLTAR);
         return;
     }
+    if (IsKeyPressed(KEY_F11))
+        alternar_tela_cheia();
     if (ui->clique)
         ui->foco_visivel = 0;
     if (ui->botoes > 0 && ui->tela != MAPA)

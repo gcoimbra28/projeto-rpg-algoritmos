@@ -2,7 +2,7 @@
 
 ## Versão 3D (branch Gustavo_Recouso)
 
-Windows x64, GCC 16 e Raylib 6.2, com as mesmas flags rigorosas e sem avisos. `make test`: **20 aprovados, 0 reprovados**. `make test-interface`: campanha completa (entrada pelo mapa, desfazer, salvar e carregar no meio da batalha, evolução, replay) e o caminho da derrota. As seções abaixo descrevem a validação anterior.
+Windows x64, GCC 16 e Raylib 6.2, com as mesmas flags rigorosas e sem avisos. `make test`: **23 aprovados, 0 reprovados**. `make test-interface`: tela cheia e volta à janela, campanha completa (entrada pelo mapa, desfazer, salvar e carregar no meio da batalha, evolução, replay) e o caminho da derrota. As seções abaixo descrevem a validação anterior.
 
 Windows x64, GCC 16.2.0 do MSYS2 UCRT64 e Raylib 5.5 compilada separadamente com o backend RGFW. O RPG foi compilado com `-std=c11 -Wall -Wextra -Wpedantic -Werror`.
 

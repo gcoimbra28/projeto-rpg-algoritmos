@@ -6,12 +6,12 @@ static const Dificuldade tabela[DIF_TOTAL] = {
     {"Programador Júnior", "Um pouco de desafio. Erros são perdoados.", 85, 85, 4},
     {"Programador Pleno", "O jogo como foi pensado.", 100, 100, 3},
     {"Programador Sênior", "Use bem cada turno ou a equipe cai.", 125, 125, 3},
-    {"Deploy na Sexta-feira", "Quase impossível. Boa sorte.", 155, 160, 2},
+    {"Deploy na Sexta-feira", "Quase impossível. Boa sorte.", 150, 150, 2},
 };
 
 /* Reforço dos inimigos por fase, para a campanha apertar aos poucos. */
-static const int curva_vida[] = {150, 150, 165, 185};
-static const int curva_ataque[] = {200, 150, 135, 130};
+static const int curva_vida[] = {150, 150, 190, 240};
+static const int curva_ataque[] = {200, 130, 110, 115};
 
 const Dificuldade *dificuldade(int nivel)
 {

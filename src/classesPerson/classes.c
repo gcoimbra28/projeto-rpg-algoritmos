@@ -5,9 +5,9 @@
 
 static void add_hab(Habilidade *lista, int *qtd, int max,
                     const char *nome, int custo_mp, int poder,
-                    TipoHabilidade tipo, int area, int desbloqueada,
+                    TipoHabilidade tipo, int area, int nivel,
                     int tipo_efeito, int valor_efeito, int duracao_efeito,
-                    int pode_autousar)
+                    int pode_autousar, int elemento)
 {
     if (lista == NULL || qtd == NULL || *qtd >= max)
         return;
@@ -21,9 +21,9 @@ static void add_hab(Habilidade *lista, int *qtd, int max,
     h->tipo = tipo;
     h->alvo_em_area = area;
     h->pode_autousar = pode_autousar;
-    h->desbloqueada = desbloqueada;
-    /* Iniciais no nível 1; golpe especial no 2; especial em área, mais forte, no 3. */
-    h->nivel_minimo = desbloqueada ? 1 : (area ? 3 : 2);
+    h->desbloqueada = nivel <= 1;
+    h->nivel_minimo = nivel;
+    h->elemento = elemento;
     h->tipo_efeito = tipo_efeito;
     h->valor_efeito = valor_efeito;
     h->duracao_efeito = duracao_efeito;
@@ -61,53 +61,66 @@ int classe_habilidades_iniciais(ClassePersonagem classe,
     if (destino == NULL || max_habilidades <= 0)
         return 0;
 
+    /* Duas habilidades iniciais (nível 1) e uma nova nos níveis 2, 3 e 4.
+       Ordem: nome, MP, poder, tipo, área, nível, efeito, valor, duração, em si mesmo, elemento. */
     switch (classe)
     {
     case CLASSE_TANK:
-        add_hab(destino, &qtd, max_habilidades, "Golpe de Escudo", 10, 18, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0);
-        add_hab(destino, &qtd, max_habilidades, "Muralha de Ferro", 15, 0, HAB_BUFF, 0, 1, FORTALECIMENTO, 8, 3, 1);
-        add_hab(destino, &qtd, max_habilidades, "Impacto Atordoante", 20, 22, HAB_DANO_FISICO, 0, 0, ATORDOAMENTO, 1, 1, 0);
+        add_hab(destino, &qtd, max_habilidades, "Golpe de Escudo", 8, 20, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Muralha de Ferro", 10, 0, HAB_BUFF, 0, 1, FORTALECIMENTO, 8, 3, 1, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Impacto Atordoante", 12, 24, HAB_DANO_FISICO, 0, 2, ATORDOAMENTO, 1, 1, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Grito de Guerra", 14, 0, HAB_BUFF, 1, 3, FORTALECIMENTO, 6, 3, 1, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Terremoto", 18, 14, HAB_DANO_FISICO, 1, 4, 0, 0, 0, 0, ELEM_FISICO);
         break;
 
     case CLASSE_CAVALEIRO:
-        add_hab(destino, &qtd, max_habilidades, "Corte Cruzado", 12, 26, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0);
-        add_hab(destino, &qtd, max_habilidades, "Postura Heroica", 15, 0, HAB_BUFF, 0, 1, FORTALECIMENTO, 6, 3, 1);
-        add_hab(destino, &qtd, max_habilidades, "Lanca Real", 25, 38, HAB_DANO_FISICO, 0, 0, 0, 0, 0, 0);
+        add_hab(destino, &qtd, max_habilidades, "Corte Cruzado", 8, 24, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Postura Heroica", 10, 0, HAB_BUFF, 0, 1, FORTALECIMENTO, 7, 3, 1, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Lanca Real", 14, 34, HAB_DANO_FISICO, 0, 2, 0, 0, 0, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Lâmina Flamejante", 16, 32, HAB_DANO_FISICO, 0, 3, QUEIMADURA, 10, 2, 0, ELEM_FOGO);
+        add_hab(destino, &qtd, max_habilidades, "Golpe Espiral", 20, 16, HAB_DANO_FISICO, 1, 4, 0, 0, 0, 0, ELEM_FISICO);
         break;
 
     case CLASSE_HEALER:
-        add_hab(destino, &qtd, max_habilidades, "Cura Leve", 15, 35, HAB_CURA, 0, 1, 0, 0, 0, 1);
-        add_hab(destino, &qtd, max_habilidades, "Bencao Vital", 20, 15, HAB_CURA, 0, 1, REGENERACAO, 12, 3, 1);
-        add_hab(destino, &qtd, max_habilidades, "Luz Divina", 35, 30, HAB_CURA, 1, 0, 0, 0, 0, 1);
+        add_hab(destino, &qtd, max_habilidades, "Cura Leve", 10, 35, HAB_CURA, 0, 1, 0, 0, 0, 1, ELEM_SAGRADO);
+        add_hab(destino, &qtd, max_habilidades, "Bencao Vital", 12, 15, HAB_CURA, 0, 1, REGENERACAO, 12, 3, 1, ELEM_SAGRADO);
+        add_hab(destino, &qtd, max_habilidades, "Luz Sagrada", 14, 32, HAB_DANO_MAGICO, 0, 2, 0, 0, 0, 0, ELEM_SAGRADO);
+        add_hab(destino, &qtd, max_habilidades, "Luz Divina", 26, 30, HAB_CURA, 1, 3, 0, 0, 0, 1, ELEM_SAGRADO);
+        add_hab(destino, &qtd, max_habilidades, "Julgamento", 30, 16, HAB_DANO_MAGICO, 1, 4, 0, 0, 0, 0, ELEM_SAGRADO);
         break;
 
     case CLASSE_ARQUEIRO:
-        add_hab(destino, &qtd, max_habilidades, "Flecha Precisa", 12, 28, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0);
-        add_hab(destino, &qtd, max_habilidades, "Flecha Toxica", 16, 18, HAB_DANO_FISICO, 0, 1, VENENO, 8, 3, 0);
-        add_hab(destino, &qtd, max_habilidades, "Chuva de Flechas", 28, 22, HAB_DANO_FISICO, 1, 0, 0, 0, 0, 0);
+        add_hab(destino, &qtd, max_habilidades, "Flecha Precisa", 9, 24, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Flecha Toxica", 11, 16, HAB_DANO_FISICO, 0, 1, VENENO, 8, 3, 0, ELEM_VENENO);
+        add_hab(destino, &qtd, max_habilidades, "Flecha de Gelo", 14, 22, HAB_DANO_FISICO, 0, 2, ATORDOAMENTO, 1, 1, 0, ELEM_GELO);
+        add_hab(destino, &qtd, max_habilidades, "Chuva de Flechas", 22, 12, HAB_DANO_FISICO, 1, 3, 0, 0, 0, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Flecha Explosiva", 20, 38, HAB_DANO_FISICO, 0, 4, QUEIMADURA, 10, 2, 0, ELEM_FOGO);
         break;
 
     case CLASSE_MAGO:
-        add_hab(destino, &qtd, max_habilidades, "Bola de Fogo", 18, 30, HAB_DANO_MAGICO, 0, 1, QUEIMADURA, 10, 2, 0);
-        add_hab(destino, &qtd, max_habilidades, "Raio Arcano", 22, 38, HAB_DANO_MAGICO, 0, 1, 0, 0, 0, 0);
-        add_hab(destino, &qtd, max_habilidades, "Tempestade Ignea", 40, 32, HAB_DANO_MAGICO, 1, 0, QUEIMADURA, 8, 2, 0);
-        add_hab(destino, &qtd, max_habilidades, "Maldição", 20, 0, HAB_DEBUFF, 0, 1, ENFRAQUECIMENTO, 6, 3, 0);
+        add_hab(destino, &qtd, max_habilidades, "Bola de Fogo", 14, 26, HAB_DANO_MAGICO, 0, 1, QUEIMADURA, 8, 2, 0, ELEM_FOGO);
+        add_hab(destino, &qtd, max_habilidades, "Raio Arcano", 16, 34, HAB_DANO_MAGICO, 0, 1, 0, 0, 0, 0, ELEM_SOMBRA);
+        add_hab(destino, &qtd, max_habilidades, "Maldição", 14, 0, HAB_DEBUFF, 0, 2, ENFRAQUECIMENTO, 8, 3, 0, ELEM_SOMBRA);
+        add_hab(destino, &qtd, max_habilidades, "Tempestade Ignea", 34, 14, HAB_DANO_MAGICO, 1, 3, QUEIMADURA, 8, 2, 0, ELEM_FOGO);
+        add_hab(destino, &qtd, max_habilidades, "Nevasca", 40, 22, HAB_DANO_MAGICO, 1, 4, 0, 0, 0, 0, ELEM_GELO);
         break;
 
     case CLASSE_ASSASSINO:
-        add_hab(destino, &qtd, max_habilidades, "Ataque Furtivo", 14, 34, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0);
-        add_hab(destino, &qtd, max_habilidades, "Lamina Venenosa", 16, 20, HAB_DANO_FISICO, 0, 1, VENENO, 10, 3, 0);
-        add_hab(destino, &qtd, max_habilidades, "Golpe Sombrio", 26, 36, HAB_DANO_FISICO, 0, 0, ATORDOAMENTO, 1, 1, 0);
+        add_hab(destino, &qtd, max_habilidades, "Ataque Furtivo", 10, 28, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Lamina Venenosa", 12, 18, HAB_DANO_FISICO, 0, 1, VENENO, 10, 3, 0, ELEM_VENENO);
+        add_hab(destino, &qtd, max_habilidades, "Golpe Sombrio", 15, 30, HAB_DANO_FISICO, 0, 2, ATORDOAMENTO, 1, 1, 0, ELEM_SOMBRA);
+        add_hab(destino, &qtd, max_habilidades, "Nuvem Tóxica", 22, 10, HAB_DANO_FISICO, 1, 3, VENENO, 8, 3, 0, ELEM_VENENO);
+        add_hab(destino, &qtd, max_habilidades, "Execução", 24, 50, HAB_DANO_FISICO, 0, 4, 0, 0, 0, 0, ELEM_FISICO);
         break;
 
     case CLASSE_BOSS:
-        add_hab(destino, &qtd, max_habilidades, "Esmagar", 15, 36, HAB_DANO_FISICO, 0, 1, ATORDOAMENTO, 1, 1, 0);
-        add_hab(destino, &qtd, max_habilidades, "Chama Sombria", 25, 28, HAB_DANO_MAGICO, 1, 1, QUEIMADURA, 10, 2, 0);
+        add_hab(destino, &qtd, max_habilidades, "Esmagar", 15, 36, HAB_DANO_FISICO, 0, 1, ATORDOAMENTO, 1, 1, 0, ELEM_FISICO);
+        add_hab(destino, &qtd, max_habilidades, "Chama Sombria", 25, 28, HAB_DANO_MAGICO, 1, 1, QUEIMADURA, 10, 2, 0, ELEM_FOGO);
         break;
 
     case CLASSE_MONSTRO:
     default:
-        add_hab(destino, &qtd, max_habilidades, "Investida", 10, 18, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0);
+        add_hab(destino, &qtd, max_habilidades, "Investida", 10, 18, HAB_DANO_FISICO, 0, 1, 0, 0, 0, 0, ELEM_FISICO);
         break;
     }
 

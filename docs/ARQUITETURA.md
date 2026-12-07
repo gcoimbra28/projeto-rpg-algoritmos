@@ -30,6 +30,6 @@ A morte causada por uma ação posterior independente é preservada. Quando a a�
 
 ## Persistência
 
-O formato (v3) começa com `RPGS` e uma versão inteira little-endian. Seguem campos por valor, textos com comprimento e CRC32. O leitor verifica contagens, valores, classes únicas, tipo do equipamento, limites de HP/MP e referências do histórico. A gravação usa temporário na mesma pasta e substituição atômica. A API original do formato v1 continua disponível para os contadores da campanha. O menu usa a versão 3 para restaurar a equipe inteira.
+O formato (v4) começa com `RPGS` e uma versão inteira little-endian. Seguem campos por valor, textos com comprimento e CRC32. O leitor verifica contagens, valores, classes únicas, tipo do equipamento, limites de HP/MP e referências do histórico. A gravação usa temporário na mesma pasta e substituição atômica. A API original do formato v1 continua disponível para os contadores da campanha. O menu usa a versão 4 para restaurar a equipe inteira.
 
-O formato v3 também grava a batalha em andamento: inimigos, fila, turno, efeitos e a pilha do desfazer. Assim, desfazer, salvar e carregar mantém tudo. Arquivos v2 continuam sendo lidos.
+O formato também grava (desde a v3) a batalha em andamento: inimigos, fila, turno, efeitos e a pilha do desfazer. Assim, desfazer, salvar e carregar mantém tudo. A v4 acrescenta os usos do desfazer na fase. Arquivos v2 e v3 continuam sendo lidos.

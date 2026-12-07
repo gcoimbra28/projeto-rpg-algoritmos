@@ -14,7 +14,7 @@
 #include <windows.h>
 #endif
 
-enum { SAVE_SEM_BATALHA = 2, DESLOCAMENTO = 1 << 24, LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
+enum { SAVE_SEM_BATALHA = 2, SAVE_SEM_USOS = 3, DESLOCAMENTO = 1 << 24, LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
 
 typedef struct {
     FILE *arquivo;
@@ -116,7 +116,7 @@ static void item(Fluxo *f, Item *i)
     inteiro(f, &i->id, 1, INT_MAX);
     texto(f, i->nome, sizeof(i->nome), 1);
     inteiro(f, &i->quantidade, 1, INT_MAX);
-    inteiro(f, &i->tipo, POCAO, EQUIPAMENTO);
+    inteiro(f, &i->tipo, POCAO, REVIVER);
     int *campos[] = {
         &i->recupera_hp, &i->recupera_mana, &i->bonus_vida, &i->bonus_mana,
         &i->bonus_ataque, &i->bonus_defesa, &i->bonus_velocidade, &i->bonus_inteligencia, &i->bonus_sorte
@@ -163,9 +163,7 @@ static void membro(Fluxo *f, Combatente *c, int id, int nivel)
     int bits = (int)habilidades;
     inteiro(f, &bits, 0, (1 << c->qtd_habilidades) - 1);
     if (f->leitura)
-        for (int i = 0; i < c->qtd_habilidades; ++i)
-            c->habilidades[i].desbloqueada = (bits >> i) & 1;
-    if (f->leitura)
+        /* o nível decide o que está liberado */
         combatente_atualizar_habilidades(c);
 
     equipamento(f, &c->tem_arma, &c->arma, ARMA);
@@ -404,6 +402,8 @@ static void desfazer(Fluxo *f, Jogo *j)
 static void batalha(Fluxo *f, Jogo *j)
 {
     inteiro(f, &j->dificuldade, 0, DIF_TOTAL - 1);
+    if (f->versao > SAVE_SEM_USOS)
+        inteiro(f, &j->desfazer_usados, 0, MAX_DESFAZER);
     int ativa = f->leitura ? 0 : j->em_batalha;
     inteiro(f, &ativa, 0, 1);
     if (f->erro != SAVE_SUCESSO || !ativa)
@@ -449,6 +449,7 @@ static void batalha(Fluxo *f, Jogo *j)
         }
     }
     desfazer(f, j);
+    j->desfazer_usados = b->acoes_desfazer->usos;
     historico(f, &b->historico);
     if (f->leitura && f->erro == SAVE_SUCESSO &&
         batalha_verificar_estado(b) != BATALHA_EM_ANDAMENTO)
@@ -539,7 +540,7 @@ static ResultadoSave processar(Fluxo *f, Jogo *j)
     f->versao = versao;
     if (f->erro != SAVE_SUCESSO)
         return f->erro;
-    if (versao != SAVE_SESSAO_VERSAO && versao != SAVE_SEM_BATALHA)
+    if (versao != SAVE_SESSAO_VERSAO && versao != SAVE_SEM_BATALHA && versao != SAVE_SEM_USOS)
         return SAVE_ERRO_VERSAO;
 
     sessao(f, j);
@@ -563,7 +564,17 @@ static ResultadoSave processar(Fluxo *f, Jogo *j)
 static int publicar_arquivo(const char *temporario, const char *destino)
 {
 #ifdef _WIN32
-    return MoveFileExA(temporario, destino, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    /* OneDrive e antivirus podem segurar o arquivo por um instante: tenta de novo. */
+    for (int tentativa = 0; tentativa < 20; ++tentativa)
+    {
+        if (MoveFileExA(temporario, destino, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            return 1;
+        DWORD erro = GetLastError();
+        if (erro != ERROR_ACCESS_DENIED && erro != ERROR_SHARING_VIOLATION)
+            return 0;
+        Sleep(25);
+    }
+    return 0;
 #else
     return rename(temporario, destino) == 0;
 #endif

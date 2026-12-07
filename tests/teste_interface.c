@@ -57,6 +57,8 @@ static int usar_habilidade(Interface *ui, int indice, Combatente *alvo)
     executar(ui, ABRIR_HABILIDADES);
     capturar(ui, "habilidades");
     executar(ui, HABILIDADE_0 + indice);
+    if (ui->selecao == HABILIDADE && j->campanha.vitorias == 2)
+        capturar(ui, "alvo");
     if (ui->selecao == HABILIDADE && alvo != NULL)
         executar(ui, ALVO_0 + alvo->id);
     return !j->turno_aliado;
@@ -86,7 +88,7 @@ static int acao_aliada(Interface *ui, int *pocao)
                 maior_ferimento = deficit;
             }
         }
-        if (ferimentos >= 100 && usar_habilidade(ui, 2, NULL))
+        if (ferimentos >= 100 && usar_habilidade(ui, 3, NULL))
             return 1;
         if (ferido != NULL && usar_habilidade(ui, 0, ferido))
             return 1;
@@ -117,7 +119,7 @@ static int acao_aliada(Interface *ui, int *pocao)
     for (int i = 0; i < j->batalha.qtd_inimigos; ++i)
         vivos += combatente_esta_vivo(&j->batalha.inimigos[i]);
     if (atual->classe == CLASSE_MAGO || atual->classe == CLASSE_ARQUEIRO)
-        if (vivos >= 3 && usar_habilidade(ui, 2, NULL))
+        if (vivos >= 3 && usar_habilidade(ui, 3, NULL))
             return 1;
 
     if (atual->classe != CLASSE_HEALER && alvo->atributos.hp > batalha_ataque_efetivo(atual))
@@ -261,6 +263,24 @@ static int aventura(Interface *ui)
     return 1;
 }
 
+/* Entrar e sair da tela cheia devolve o tamanho e a borda da janela. */
+static int testar_tela_cheia(void)
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        int largura = GetScreenWidth(), altura = GetScreenHeight();
+        alternar_tela_cheia();
+        for (int q = 0; q < 10; ++q) { BeginDrawing(); EndDrawing(); }
+        EXIGE(em_tela_cheia() && GetScreenWidth() >= GetMonitorWidth(GetCurrentMonitor()) - 2);
+        alternar_tela_cheia();
+        for (int q = 0; q < 10; ++q) { BeginDrawing(); EndDrawing(); }
+        EXIGE(!em_tela_cheia() && GetScreenWidth() == largura && GetScreenHeight() == altura);
+        EXIGE(!IsWindowState(FLAG_WINDOW_UNDECORATED));
+    }
+    puts("Tela cheia e volta ao modo janela.");
+    return 1;
+}
+
 static int testar_derrota(Interface *ui)
 {
     executar(ui, VOLTAR);
@@ -304,7 +324,7 @@ int main(void)
         CloseWindow();
         return EXIT_FAILURE;
     }
-    int ok = aventura(&ui) && testar_derrota(&ui);
+    int ok = testar_tela_cheia() && aventura(&ui) && testar_derrota(&ui);
     jogo_liberar(&ui.jogo);
     graficos_finalizar();
     UnloadRenderTexture(superficie);

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "recompensas.h"
+#include "../classesPerson/classes.h"
 
 // Mantem o atributo Sorte dentro dos limites
 static int limitar_sorte(int sorte) {
@@ -127,55 +128,82 @@ const char *recompensas_nome(TipoRecompensa tipo) {
     }
 }
 
-// Cria um item concreto a partir do tipo de recompensa
+#define DE(classe) (1U << CLASSE_##classe)
+#define TODAS 0x3FU
+
+/* Catalogo: item, tipo de recompensa e classes que podem usar. */
+static const struct {
+    TipoRecompensa raridade;
+    unsigned int classes;
+    Item item;
+} catalogo[] = {
+    {RECOMPENSA_POCAO, TODAS, {.nome = "Pocao de Cura", .tipo = POCAO, .recupera_hp = 50, .recupera_mana = 20}},
+    {RECOMPENSA_POCAO, TODAS, {.nome = "Poção de Mana", .tipo = POCAO, .recupera_mana = 50}},
+    {RECOMPENSA_POCAO, TODAS, {.nome = "Elixir", .tipo = POCAO, .recupera_hp = 100, .recupera_mana = 50}},
+    {RECOMPENSA_POCAO, TODAS, {.nome = "Pena de Fênix", .tipo = REVIVER}},
+
+    {RECOMPENSA_EQUIPAMENTO, TODAS, {.nome = "Amuleto do Viajante", .tipo = EQUIPAMENTO, .bonus_vida = 20, .bonus_mana = 10, .bonus_velocidade = 2, .bonus_sorte = 5}},
+    {RECOMPENSA_EQUIPAMENTO, TODAS, {.nome = "Anel da Sorte", .tipo = EQUIPAMENTO, .bonus_sorte = 16, .bonus_velocidade = 2}},
+    {RECOMPENSA_EQUIPAMENTO, DE(TANK) | DE(CAVALEIRO), {.nome = "Armadura de Placas", .tipo = ARMADURA, .bonus_vida = 25, .bonus_defesa = 8}},
+    {RECOMPENSA_EQUIPAMENTO, DE(ARQUEIRO) | DE(ASSASSINO), {.nome = "Couro Reforçado", .tipo = ARMADURA, .bonus_vida = 15, .bonus_defesa = 6, .bonus_velocidade = 2}},
+    {RECOMPENSA_EQUIPAMENTO, DE(MAGO) | DE(HEALER), {.nome = "Manto Arcano", .tipo = ARMADURA, .bonus_mana = 25, .bonus_defesa = 5, .bonus_inteligencia = 2}},
+
+    {RECOMPENSA_ARMA, DE(TANK) | DE(CAVALEIRO), {.nome = "Espada de Ferro", .tipo = ARMA, .bonus_ataque = 8}},
+    {RECOMPENSA_ARMA, DE(TANK), {.nome = "Escudo do Guardião", .tipo = ARMA, .bonus_ataque = 4, .bonus_defesa = 8}},
+    {RECOMPENSA_ARMA, DE(HEALER), {.nome = "Cajado do Peregrino", .tipo = ARMA, .bonus_mana = 15, .bonus_inteligencia = 8}},
+    {RECOMPENSA_ARMA, DE(ARQUEIRO), {.nome = "Arco do Caçador", .tipo = ARMA, .bonus_ataque = 8}},
+    {RECOMPENSA_ARMA, DE(MAGO), {.nome = "Cetro do Aprendiz", .tipo = ARMA, .bonus_mana = 10, .bonus_inteligencia = 8}},
+    {RECOMPENSA_ARMA, DE(ASSASSINO), {.nome = "Adaga Silenciosa", .tipo = ARMA, .bonus_ataque = 7, .bonus_sorte = 6}},
+
+    {RECOMPENSA_LENDARIA, DE(TANK) | DE(CAVALEIRO), {.nome = "Espada Lendaria", .tipo = ARMA, .bonus_ataque = 18, .bonus_defesa = 5, .bonus_sorte = 5}},
+    {RECOMPENSA_LENDARIA, DE(TANK), {.nome = "Escudo Lendário", .tipo = ARMA, .bonus_ataque = 10, .bonus_defesa = 14, .bonus_vida = 20}},
+    {RECOMPENSA_LENDARIA, DE(HEALER), {.nome = "Cajado Lendário", .tipo = ARMA, .bonus_mana = 35, .bonus_inteligencia = 16}},
+    {RECOMPENSA_LENDARIA, DE(ARQUEIRO), {.nome = "Arco Lendário", .tipo = ARMA, .bonus_ataque = 18, .bonus_velocidade = 3, .bonus_sorte = 5}},
+    {RECOMPENSA_LENDARIA, DE(MAGO), {.nome = "Cetro Lendário", .tipo = ARMA, .bonus_mana = 25, .bonus_inteligencia = 18}},
+    {RECOMPENSA_LENDARIA, DE(ASSASSINO), {.nome = "Adaga Lendária", .tipo = ARMA, .bonus_ataque = 17, .bonus_sorte = 12}}
+};
+
+#define TOTAL_CATALOGO ((int)(sizeof(catalogo) / sizeof(catalogo[0])))
+
+static int copiar(int indice, Item *item)
+{
+    *item = catalogo[indice].item;
+    item->id = indice + 1;
+    item->quantidade = 1;
+    return 1;
+}
+
+// Cria o primeiro item do catalogo com esse tipo de recompensa
 int recompensas_criar_item(TipoRecompensa tipo, Item *item)
 {
-    if (item == NULL)
-        return 0;
+    for (int i = 0; item != NULL && i < TOTAL_CATALOGO; ++i)
+        if (catalogo[i].raridade == tipo)
+            return copiar(i, item);
+    return 0;
+}
 
-    memset(item, 0, sizeof(Item));
+int recompensas_item_por_nome(const char *nome, Item *item)
+{
+    for (int i = 0; nome != NULL && item != NULL && i < TOTAL_CATALOGO; ++i)
+        if (strcmp(catalogo[i].item.nome, nome) == 0)
+            return copiar(i, item);
+    return 0;
+}
 
-    item->quantidade = 1;
+int recompensas_sortear_item(TipoRecompensa tipo, unsigned int classes, Item *item)
+{
+    int validos[TOTAL_CATALOGO];
+    int total = 0;
+    for (int i = 0; i < TOTAL_CATALOGO; ++i)
+        if (catalogo[i].raridade == tipo && (catalogo[i].classes & classes))
+            validos[total++] = i;
+    return item != NULL && total > 0 && copiar(validos[rand() % total], item);
+}
 
-    switch (tipo)
-    {
-    case RECOMPENSA_POCAO:
-        item->id = 1;
-        snprintf(item->nome, sizeof(item->nome), "Pocao de Cura");
-        item->tipo = POCAO;
-        item->recupera_hp = 50;
-        item->recupera_mana = 20;
-        break;
-
-    case RECOMPENSA_EQUIPAMENTO:
-        item->id = 2;
-        snprintf(item->nome, sizeof(item->nome), "Amuleto do Viajante");
-        item->tipo = EQUIPAMENTO;
-        item->bonus_vida = 20;
-        item->bonus_mana = 10;
-        item->bonus_velocidade = 2;
-        item->bonus_sorte = 5;
-        break;
-
-    case RECOMPENSA_ARMA:
-        item->id = 3;
-        snprintf(item->nome, sizeof(item->nome), "Espada de Ferro");
-        item->tipo = ARMA;
-        item->bonus_ataque = 8;
-        break;
-
-    case RECOMPENSA_LENDARIA:
-        item->id = 4;
-        snprintf(item->nome, sizeof(item->nome), "Espada Lendaria");
-        item->tipo = ARMA;
-        item->bonus_ataque = 20;
-        item->bonus_defesa = 5;
-        item->bonus_sorte = 5;
-        break;
-
-    default:
-        return 0;
-    }
-
+int recompensas_classe_pode_usar(const char *nome, int classe)
+{
+    for (int i = 0; i < TOTAL_CATALOGO; ++i)
+        if (strcmp(catalogo[i].item.nome, nome) == 0)
+            return (catalogo[i].classes >> classe) & 1U;
     return 1;
 }

@@ -76,15 +76,15 @@ A iniciativa soma velocidade a um dado de 1 a 20. Os combatentes vivos voltam ao
 | Floresta Sombria | 4 lobisomens e 3 magos sombrios |
 | Fortaleza do Chefe | 1 orc, 1 esqueleto, 1 lobisomem e 1 chefe |
 
-O jogador começa com três tentativas e três poções. Uma derrota desconta uma tentativa e permite disputar a mesma fase. Esgotar as tentativas reinicia a progressão com a mesma formação. Na vitória, a equipe recupera HP e MP, recebe níveis, obtém dois pontos para distribuir e pode receber um item sorteado. As habilidades são liberadas sozinhas quando o personagem chega ao nível delas (2 ou 3).
+O jogador começa com três tentativas e três poções. Uma derrota desconta uma tentativa e permite disputar a mesma fase. Esgotar as tentativas reinicia a progressão com a mesma formação. Na vitória, a equipe sobe de nível, ganha dois pontos para distribuir, poções, uma Pena de Fênix e um item sorteado. O chefe final não dá itens. **Vida e mana não voltam sozinhas entre as fases**: o jogador usa poções e Penas no Inventário do acampamento. Cada classe começa com duas habilidades e libera uma nova nos níveis 2, 3 e 4. Armas e armaduras só servem para as classes indicadas. Cada inimigo tem fraquezas (dano x1,5) e resistências (x0,5), mostradas ao escolher o alvo e ao passar o mouse.
 
 A dificuldade é escolhida na formação da equipe, de Estagiário a Deploy na Sexta-feira. Os números estão em [docs/EQUILIBRIO.md](docs/EQUILIBRIO.md). O chefe usa habilidades próprias enquanto tiver mana.
 
 O inventário é compartilhado. Poções recuperam HP e MP durante o turno. Armas, armaduras e acessórios são equipados no acampamento. Ao trocar um equipamento, a peça anterior retorna ao inventário.
 
-Cada batalha oferece três operações de **Desfazer**. A ação aliada mais recente é revertida pelos deltas de HP e MP, posturas, IDs de efeitos e unidade consumida. Dano ou cura já causado pelo efeito dessa ação também pode ser compensado. Ações inimigas e sua ordem permanecem registradas. Um combatente restaurado volta no final da fila. O histórico identifica os registros desfeitos e o replay permite avançar, retroceder, pausar e reiniciar.
+Cada fase oferece três operações de **Desfazer**. Os usos ficam no save e não voltam ao tentar a fase de novo. A ação aliada mais recente é revertida pelos deltas de HP e MP, posturas, IDs de efeitos e unidade consumida. Dano ou cura já causado pelo efeito dessa ação também pode ser compensado. Ações inimigas e sua ordem permanecem registradas. Um combatente restaurado volta no final da fila. O histórico identifica os registros desfeitos e o replay permite avançar, retroceder, pausar e reiniciar.
 
-Dá para salvar no acampamento e durante a batalha. O arquivo `savegame.dat` v3 (o v2 ainda carrega) preserva a batalha em andamento, com a fila e o desfazer, fase, tentativas, vitórias, derrotas, equipe, níveis, atributos, HP/MP, habilidades, equipamentos, inventário, recompensas e histórico. A gravação usa um temporário e checksum. Uma falha de carregamento conserva o estado em memória.
+Dá para salvar no acampamento e durante a batalha. O arquivo `savegame.dat` v4 (v2 e v3 ainda carregam) preserva a batalha em andamento, com a fila e o desfazer, fase, tentativas, vitórias, derrotas, equipe, níveis, atributos, HP/MP, habilidades, equipamentos, inventário, recompensas e histórico. A gravação usa um temporário e checksum. Uma falha de carregamento conserva o estado em memória.
 
 ## Complexidade das estruturas
 

@@ -42,11 +42,23 @@ void equipe_restaurar(Equipe *equipe)
     {
         Combatente *c = &equipe->membros[i];
         c->vivo = 1;
+        c->atributos.hp = combatente_hp_max(c);
+        c->atributos.mp = combatente_mp_max(c);
+    }
+    equipe_limpar_combate(equipe);
+}
+
+void equipe_limpar_combate(Equipe *equipe)
+{
+    if (equipe == NULL)
+        return;
+
+    for (int i = 0; i < equipe->quantidade; i++)
+    {
+        Combatente *c = &equipe->membros[i];
         c->defendendo = 0;
         c->esquivando = 0;
         c->turno_postura = 0;
-        c->atributos.hp = combatente_hp_max(c);
-        c->atributos.mp = combatente_mp_max(c);
         pilha_liberar(&c->efeitos);
         pilha_inicializar(&c->efeitos);
     }

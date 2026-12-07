@@ -1,4 +1,5 @@
 #include "batalha.h"
+#include "elementos.h"
 #include "../historico/desfazer.h"
 
 #include <stdio.h>
@@ -46,6 +47,24 @@ static int aplicar_dano(Batalha *b, Combatente *alvo, int dano)
         }
     }
     return -combatente_alterar_hp(alvo, -dano);
+}
+
+/* Ajusta o dano pela fraqueza ou resistência do alvo. */
+static int dano_elemental(const Combatente *alvo, int dano, int elemento)
+{
+    if (elemento_fraco(alvo, elemento))
+        return dano * 3 / 2;
+    if (elemento_resiste(alvo, elemento))
+        return dano > 1 ? dano / 2 : 1;
+    return dano;
+}
+
+static void anotar_elemento(Batalha *b, const Combatente *alvo, int elemento, int dano)
+{
+    if (dano > 0 && elemento_fraco(alvo, elemento))
+        anotar(b, LOG_OUTRO, NULL, alvo, "Golpe na fraqueza", 0, 0);
+    else if (dano > 0 && elemento_resiste(alvo, elemento))
+        anotar(b, LOG_OUTRO, NULL, alvo, "Resistiu ao golpe", 0, 0);
 }
 
 static void registrar_derrota(Batalha *b, Combatente *c, int referencia)
@@ -274,10 +293,11 @@ int batalha_atacar(Batalha *b, Combatente *atacante, Combatente *alvo, int *crit
     if (critico != NULL)
         *critico = acerto_critico;
 
-    dano = aplicar_dano(b, alvo, dano);
+    dano = aplicar_dano(b, alvo, dano_elemental(alvo, dano, elemento_ataque(atacante)));
     delta->variacao_hp = -dano;
     delta->morte = !combatente_esta_vivo(alvo);
     anotar(b, LOG_ATAQUE, atacante, alvo, acerto_critico ? "Ataque crítico" : "Ataque", dano, 0);
+    anotar_elemento(b, alvo, elemento_ataque(atacante), dano);
     if (delta->morte)
         registrar_derrota(b, alvo, 0);
     registrar_acao(b, &registro);
@@ -362,7 +382,7 @@ static int executar_habilidade(Batalha *b, Combatente *c, Combatente *alvo,
             if (critico != NULL)
                 *critico = 1;
         }
-        resultado = aplicar_dano(b, alvo, dano);
+        resultado = aplicar_dano(b, alvo, dano_elemental(alvo, dano, h->elemento));
         tipo = LOG_ATAQUE;
     }
     else if (h->tipo == HAB_CURA)
@@ -374,6 +394,8 @@ static int executar_habilidade(Batalha *b, Combatente *c, Combatente *alvo,
     delta->variacao_hp += alvo->atributos.hp - hp_antes;
     delta->morte = !combatente_esta_vivo(alvo);
     anotar(b, tipo, c, alvo, h->nome, resultado, 0);
+    if (tipo == LOG_ATAQUE)
+        anotar_elemento(b, alvo, h->elemento, resultado);
     if (delta->morte)
         registrar_derrota(b, alvo, 0);
     else if (h->tipo_efeito != 0 && (tipo != LOG_ATAQUE || resultado > 0))
