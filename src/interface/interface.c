@@ -1783,10 +1783,10 @@ static void comandos_de_lista(Interface *ui, int comando)
         jogo_definir_dificuldade(j, comando - DIFICULDADE_0);
     else if (comando >= CLASSE_0 && comando <= CLASSE_0 + CLASSE_ASSASSINO)
     {
-        /* clicar de novo no mesmo personagem coloca ou tira da equipe */
-        if (ui->classe == comando - CLASSE_0 && ui->clique)
-            executar(ui, TROCAR_CLASSE);
+        /* um clique mostra o personagem e já coloca ou tira da equipe */
         ui->classe = comando - CLASSE_0;
+        if (ui->clique)
+            executar(ui, TROCAR_CLASSE);
     }
     else if (comando >= MEMBRO_0 && comando < MEMBRO_0 + j->equipe.quantidade)
         ui->membro = comando - MEMBRO_0;
@@ -2114,6 +2114,7 @@ static void opcoes_ler(Interface *ui)
     fclose(f);
 }
 
+#ifndef PLATFORM_WEB   /* no navegador a página nunca encerra o jogo */
 static void opcoes_gravar(const Interface *ui)
 {
     FILE *f = fopen(OPCOES_ARQUIVO, "w");
@@ -2123,6 +2124,8 @@ static void opcoes_gravar(const Interface *ui)
     fclose(f);
 }
 
+#endif
+
 static void graficos_iniciar(void)
 {
     carregar_fonte();
@@ -2131,6 +2134,7 @@ static void graficos_iniciar(void)
     cenario_iniciar();
 }
 
+#ifndef PLATFORM_WEB
 static void graficos_finalizar(void)
 {
     visual_finalizar();
@@ -2139,6 +2143,7 @@ static void graficos_finalizar(void)
     if (fonte_propria)
         UnloadFont(fonte);
 }
+#endif
 
 static Interface principal;
 static RenderTexture2D tela_principal;
