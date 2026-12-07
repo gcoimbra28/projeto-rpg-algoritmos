@@ -403,6 +403,7 @@ static void desfazer(Fluxo *f, Jogo *j)
 
 static void batalha(Fluxo *f, Jogo *j)
 {
+    inteiro(f, &j->dificuldade, 0, DIF_TOTAL - 1);
     int ativa = f->leitura ? 0 : j->em_batalha;
     inteiro(f, &ativa, 0, 1);
     if (f->erro != SAVE_SUCESSO || !ativa)

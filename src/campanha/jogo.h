@@ -2,6 +2,7 @@
 #define JOGO_H
 
 #include "campanha.h"
+#include "dificuldade.h"
 #include "recompensas.h"
 #include "../batalha/batalha.h"
 
@@ -26,11 +27,14 @@ typedef struct {
     int tem_recompensa;
     Item recompensa;
     ResultadoCampanha resultado;
+    int dificuldade;
 } Jogo;
 
 void jogo_inicializar(Jogo *jogo);
 void jogo_liberar(Jogo *jogo);
 void jogo_nova_aventura(Jogo *jogo);
+/* Só antes da primeira batalha: ajusta também as poções iniciais. */
+int jogo_definir_dificuldade(Jogo *jogo, int nivel);
 int jogo_escolher_classe(Jogo *jogo, ClassePersonagem classe);
 int jogo_retirar_classe(Jogo *jogo, ClassePersonagem classe);
 int jogo_iniciar_batalha(Jogo *jogo);

@@ -178,7 +178,7 @@ static int batalha_alvos_e_mana(void)
     CONFERE(batalha_usar_habilidade(b, mago, -1, alvo, NULL) == -1);
     CONFERE(batalha_usar_habilidade(b, mago, 0, mago, NULL) == -1);
     mago->atributos.mp = 0;
-    CONFERE(batalha_usar_habilidade(b, mago, 0, alvo, NULL) == -1 && alvo->atributos.hp == 40);
+    CONFERE(batalha_usar_habilidade(b, mago, 0, alvo, NULL) == -1 && alvo->atributos.hp == alvo->atributos.hp_max);
     CONFERE(!batalha_usar_item(b, mago, "Inexistente"));
     jogo_liberar(&j);
     return 1;
@@ -443,6 +443,29 @@ static int salvar_batalha_com_desfazer(void)
     return 1;
 }
 
+static int niveis_de_dificuldade(void)
+{
+    int vida = 0;
+    for (int nivel = 0; nivel < DIF_TOTAL; ++nivel)
+    {
+        Jogo j, lido;
+        CONFERE(formar(&j));
+        jogo_inicializar(&lido);
+        CONFERE(!jogo_definir_dificuldade(&j, -1) && !jogo_definir_dificuldade(&j, DIF_TOTAL));
+        CONFERE(jogo_definir_dificuldade(&j, nivel));
+        CONFERE(j.inventario.inicio->item.quantidade == dificuldade(nivel)->pocoes);
+        CONFERE(jogo_iniciar_batalha(&j) && !jogo_definir_dificuldade(&j, 0));
+        CONFERE(j.batalha.inimigos[0].atributos.hp > vida);
+        vida = j.batalha.inimigos[0].atributos.hp;
+        CONFERE(save_sessao_gravar(&j, "build/teste-dif.dat") == SAVE_SUCESSO);
+        CONFERE(save_sessao_carregar(&lido, "build/teste-dif.dat") == SAVE_SUCESSO && lido.dificuldade == nivel);
+        jogo_liberar(&j);
+        jogo_liberar(&lido);
+    }
+    remove("build/teste-dif.dat");
+    return 1;
+}
+
 static int salvar_arquivos_invalidos(void)
 {
     const char *caminho = "build/teste-invalido.dat";
@@ -492,6 +515,7 @@ int main(void)
         {"Histórico e navegação do replay", replay_navegacao},
         {"Save e load da sessão e substituição", salvar_recuperar_sessao},
         {"Save no meio da batalha depois de desfazer", salvar_batalha_com_desfazer},
+        {"Níveis de dificuldade", niveis_de_dificuldade},
         {"Save ausente, legado, truncado e corrompido", salvar_arquivos_invalidos}
     };
     int passou = 0;

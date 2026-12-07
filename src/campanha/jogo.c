@@ -7,6 +7,7 @@
 void jogo_inicializar(Jogo *jogo)
 {
     *jogo = (Jogo){0};
+    jogo->dificuldade = DIF_PADRAO;
     campanha_inicializar(&jogo->campanha);
     equipe_inicializar(&jogo->equipe);
     lista_inicializar(&jogo->inventario);
@@ -28,7 +29,7 @@ static void provisoes(Jogo *jogo)
     Item pocao;
     if (recompensas_criar_item(RECOMPENSA_POCAO, &pocao))
     {
-        pocao.quantidade = 3;
+        pocao.quantidade = dificuldade(jogo->dificuldade)->pocoes;
         lista_inserir(&jogo->inventario, &pocao);
     }
 }
@@ -37,6 +38,25 @@ void jogo_nova_aventura(Jogo *jogo)
 {
     jogo_liberar(jogo);
     provisoes(jogo);
+}
+
+int jogo_definir_dificuldade(Jogo *jogo, int nivel)
+{
+    if (jogo->em_batalha || jogo->campanha.vitorias || jogo->campanha.derrotas ||
+        nivel < 0 || nivel >= DIF_TOTAL)
+        return 0;
+    jogo->dificuldade = nivel;
+    lista_liberar(&jogo->inventario);
+    provisoes(jogo);
+    return 1;
+}
+
+static void reforcar(const Jogo *jogo, Combatente *c)
+{
+    TipoFase fase = jogo->campanha.fases.fase_atual;
+    c->atributos.hp_max = c->atributos.hp_max * dificuldade_vida(jogo->dificuldade, fase) / 100;
+    c->atributos.hp = c->atributos.hp_max;
+    c->atributos.ataque = c->atributos.ataque * dificuldade_ataque(jogo->dificuldade, fase) / 100;
 }
 
 int jogo_escolher_classe(Jogo *jogo, ClassePersonagem classe)
@@ -80,7 +100,10 @@ int jogo_iniciar_batalha(Jogo *jogo)
     Combatente combatentes[MAX_INIMIGOS];
     int quantidade = inimigos_gerar_fase(jogo->campanha.fases.fase_atual, inimigos);
     for (int i = 0; i < quantidade; ++i)
+    {
         inimigo_para_combatente(&inimigos[i], &combatentes[i]);
+        reforcar(jogo, &combatentes[i]);
+    }
 
     int iniciou = batalha_iniciar(&jogo->batalha, &jogo->equipe, combatentes,
                                  quantidade, &jogo->inventario);
