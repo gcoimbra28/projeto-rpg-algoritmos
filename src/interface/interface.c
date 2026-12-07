@@ -176,7 +176,7 @@ static void brasao(int cx, int cy)
 static void menu(Interface *ui)
 {
     DrawRectangleGradientH(0, 0, LARGURA, ALTURA, fundo, (Color){36, 48, 51, 255});
-    DrawCircleGradient(980, 289, 230.0f, (Color){83, 88, 62, 255}, (Color){33, 44, 49, 255});
+    DrawCircleGradient((Vector2){980, 289}, 230.0f, (Color){83, 88, 62, 255}, (Color){33, 44, 49, 255});
     DrawCircle(1010, 255, 75.0f, (Color){180, 157, 107, 255});
     DrawTriangle((Vector2){547, 663}, (Vector2){772, 384}, (Vector2){1048, 663}, painel_claro);
     DrawTriangle((Vector2){785, 684}, (Vector2){1138, 365}, (Vector2){1280, 648}, painel_claro);
