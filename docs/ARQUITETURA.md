@@ -5,6 +5,9 @@
 | Módulo | Responsabilidade e propriedade |
 |---|---|
 | Interface | Desenha telas, traduz entradas em comandos e chama a sessão. Cria e libera a textura de renderização. |
+| `cena`, `cenario`, `visual` | Cena 3D: bonecos, arenas, chão e água, luz e foco. As animações da batalha vêm dos eventos novos do histórico; as regras não dependem delas. |
+| `sprites`, `som` | Personagens, itens, músicas e efeitos, todos gerados por código. |
+| `mapa` | Mapa da fase e encontro com os inimigos (sem Raylib). |
 | Jogo | Possui equipe, inventário e histórico acumulado. Gerencia batalhas, níveis, pontos, equipamentos e tentativas. |
 | Batalha | Empresta equipe e inventário, clona os inimigos e possui a fila, o nó do turno ativo e o histórico temporário. |
 | Combatente | Define aliados e inimigos e possui a Pilha de efeitos. Personagens gerencia a composição da equipe. |
@@ -27,6 +30,6 @@ A morte causada por uma ação posterior independente é preservada. Quando a a�
 
 ## Persistência
 
-O formato v2 começa com `RPGS` e uma versão inteira little-endian. Seguem campos por valor, textos com comprimento e CRC32. O leitor verifica contagens, valores, classes únicas, tipo do equipamento, limites de HP/MP e referências do histórico. A gravação usa temporário na mesma pasta e substituição atômica. A API original do formato v1 continua disponível para os contadores da campanha. O menu usa a versão 2 para restaurar a equipe inteira.
+O formato (v3) começa com `RPGS` e uma versão inteira little-endian. Seguem campos por valor, textos com comprimento e CRC32. O leitor verifica contagens, valores, classes únicas, tipo do equipamento, limites de HP/MP e referências do histórico. A gravação usa temporário na mesma pasta e substituição atômica. A API original do formato v1 continua disponível para os contadores da campanha. O menu usa a versão 3 para restaurar a equipe inteira.
 
-O estado da batalha permanece em memória. O jogador conclui a fase para habilitar o salvamento. Iniciativa, efeitos ativos de combate e ações pendentes ficam fora do arquivo.
+O formato v3 também grava a batalha em andamento: inimigos, fila, turno, efeitos e a pilha do desfazer. Assim, desfazer, salvar e carregar mantém tudo. Arquivos v2 continuam sendo lidos.

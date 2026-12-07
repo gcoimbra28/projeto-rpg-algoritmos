@@ -7,14 +7,15 @@ static RenderTexture2D superficie;
 
 static void quadro_real(Interface *ui)
 {
+    ui->transicao = 0;
     renderizar(ui, superficie, area_tela());
 }
 
 static int capturar(Interface *ui, const char *nome)
 {
-    quadro_real(ui);
     char caminho[140];
     snprintf(caminho, sizeof(caminho), "capturas/%s.png", nome);
+    quadro_real(ui);
     Image imagem = LoadImageFromTexture(superficie.texture);
     if (!IsImageValid(imagem))
         return 0;
@@ -54,7 +55,7 @@ static int usar_habilidade(Interface *ui, int indice, Combatente *alvo)
     if (!batalha_pode_usar_habilidade(&j->batalha, j->atual, indice, alvo))
         return 0;
     executar(ui, ABRIR_HABILIDADES);
-    quadro_real(ui);
+    capturar(ui, "habilidades");
     executar(ui, HABILIDADE_0 + indice);
     if (ui->selecao == HABILIDADE && alvo != NULL)
         executar(ui, ALVO_0 + alvo->id);
@@ -139,6 +140,7 @@ static void evoluir(Interface *ui)
         executar(ui, MEMBRO_0 + i);
         executar(ui, DESBLOQUEIO_0 + 2);
     }
+    capturar(ui, "evolucao");
     executar(ui, MEMBRO_0 + 4);
     executar(ui, ATRIBUTO_0 + ATRIB_INTELIGENCIA);
     executar(ui, MEMBRO_0 + 3);
@@ -150,6 +152,7 @@ static void evoluir(Interface *ui)
     for (NoItem *n = ui->jogo.inventario.inicio; n != NULL; n = n->prox, ++posicao)
         if (n->item.tipo != POCAO)
         {
+            capturar(ui, "equipar");
             executar(ui, MEMBRO_0 + (n->item.tipo == ARMA ? 3 : 0));
             ui->pagina = posicao / ITENS_POR_PAGINA;
             executar(ui, ITEM_0 + posicao % ITENS_POR_PAGINA);
@@ -170,7 +173,15 @@ static int aventura(Interface *ui)
 
     for (int fase = FASE_1; fase <= FASE_BOSS; ++fase)
     {
-        executar(ui, INICIAR_FASE);
+        EXIGE(capturar(ui, TextFormat("acampamento_%d", fase)));
+        executar(ui, ABRIR_MAPA);
+        EXIGE(ui->tela == MAPA && ui->mapa.pronto);
+        EXIGE(capturar(ui, TextFormat("mapa_%d", fase)));
+        /* leva a equipe até o bando: encostar começa a batalha */
+        ui->mapa.x = ui->mapa.inimigo_x - 1;
+        ui->mapa.y = ui->mapa.inimigo_y;
+        atualizar(ui, 0.02f);
+        EXIGE(capturar(ui, TextFormat("batalha_%d", fase)));
         EXIGE(ui->tela == BATALHA && ui->jogo.em_batalha);
         int rodada = 0;
         while (ui->jogo.batalha.estado == BATALHA_EM_ANDAMENTO && rodada++ < 700)
@@ -193,6 +204,14 @@ static int aventura(Interface *ui)
                 executar(ui, DESFAZER);
                 EXIGE(alvo->atributos.hp == hp && ui->jogo.batalha.acoes_desfazer->usos == 1);
                 desfez = 1;
+                /* salva e carrega no meio da batalha, sem perder o desfazer usado */
+                executar(ui, ABRIR_SALVAR);
+                executar(ui, SALVAR);
+                EXIGE(strcmp(ui->mensagem, "Campanha salva.") == 0);
+                executar(ui, ABRIR_CARREGAR);
+                executar(ui, CARREGAR);
+                EXIGE(ui->tela == BATALHA && ui->jogo.em_batalha);
+                EXIGE(ui->jogo.batalha.acoes_desfazer->usos == 1);
             }
             if (ui->jogo.turno_aliado)
                 EXIGE(acao_aliada(ui, &pocao));
@@ -233,6 +252,10 @@ static int aventura(Interface *ui)
             evoluir(ui);
     }
 
+    EXIGE(capturar(ui, "fim"));
+    executar(ui, ABRIR_CONFIG);
+    EXIGE(capturar(ui, "configuracoes"));
+    executar(ui, VOLTAR);
     EXIGE(desfez && pocao && campanha_concluida(&ui->jogo.campanha));
     printf("Campanha normal com vitória, desfazer, poção, evolução, save e replay.\n");
     return 1;
@@ -260,20 +283,21 @@ static int testar_derrota(Interface *ui)
 
 int main(void)
 {
-    if ((!DirectoryExists("build/validacao") && MakeDirectory("build/validacao") != 0) ||
-        !ChangeDirectory("build/validacao"))
-        return EXIT_FAILURE;
-    if (!DirectoryExists("capturas") && MakeDirectory("capturas") != 0)
-        return EXIT_FAILURE;
-
     srand(42);
-    Interface ui = {.rapido = 1};
+    Interface ui = {.rapido = 1, .visual = 1};
     jogo_inicializar(&ui.jogo);
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(LARGURA, ALTURA, "Validação do RPG");
     if (!IsWindowReady())
         return EXIT_FAILURE;
     SetExitKey(KEY_NULL);
+    graficos_iniciar();   /* antes de trocar de pasta, para achar assets/ */
+    if ((!DirectoryExists("build/validacao") && MakeDirectory("build/validacao") != 0) ||
+        (ChangeDirectory("build/validacao"), !DirectoryExists("../validacao")))
+        return EXIT_FAILURE;
+    if (!DirectoryExists("capturas") && MakeDirectory("capturas") != 0)
+        return EXIT_FAILURE;
+
     superficie = LoadRenderTexture(LARGURA, ALTURA);
     if (!IsRenderTextureValid(superficie))
     {
@@ -282,6 +306,7 @@ int main(void)
     }
     int ok = aventura(&ui) && testar_derrota(&ui);
     jogo_liberar(&ui.jogo);
+    graficos_finalizar();
     UnloadRenderTexture(superficie);
     CloseWindow();
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;

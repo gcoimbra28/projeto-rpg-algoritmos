@@ -6,3 +6,6 @@
 *.gcda
 *.gcno
 /savegame.dat*
+/opcoes.cfg
+/capturas/
+/web/index.*

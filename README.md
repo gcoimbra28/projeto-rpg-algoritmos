@@ -1,6 +1,6 @@
-# RPG de Batalha por Turnos
+# Compila Só no Meu PC
 
-RPG medieval em C11 para a disciplina de Algoritmos. Forme uma equipe de cinco personagens, administre recursos e chegue à Fortaleza do Chefe. A interface Raylib funciona por mouse e teclado. O motor usa Fila, Lista encadeada ordenada e Pilha implementadas manualmente.
+RPG de batalha por turnos. RPG medieval em C11 para a disciplina de Algoritmos. Forme uma equipe de cinco personagens, administre recursos e chegue à Fortaleza do Chefe. A interface Raylib tem mapa e batalhas em 3D, música, efeitos sonoros e cinco níveis de dificuldade, e funciona por mouse e teclado. O motor usa Fila, Lista encadeada ordenada e Pilha implementadas manualmente.
 
 ![Menu principal do RPG](screenshots/menu.png)
 
@@ -38,6 +38,7 @@ O jogo e `make test-interface` precisam de uma sessão gráfica compatível com 
 | `make test-interface` | Abre a janela de teste, percorre a campanha e gera capturas em `build/validacao/capturas/`. |
 | `make debug` | Gera um executável com símbolos em `build/debug/`. |
 | `make memcheck` | Executa os testes sob ASan e UBSan quando o GCC instalado fornece as bibliotecas necessárias. |
+| `make web` | Gera a versão para navegador em `web/` (precisa do Emscripten e da Raylib para web). |
 | `make clean` | Remove o executável e a pasta de compilação. |
 
 ## Controles
@@ -45,6 +46,7 @@ O jogo e `make test-interface` precisam de uma sessão gráfica compatível com 
 | Entrada | Ação |
 |---|---|
 | Mouse | Seleciona botões, personagens e alvos. |
+| WASD ou setas no mapa | Anda com a equipe. Encostar no bando inimigo começa a batalha. |
 | Tab, Shift+Tab ou setas | Move o foco entre controles disponíveis. |
 | Enter | Aciona o controle em foco. |
 | Esc | Volta à tela anterior ou cancela a seleção do alvo. |
@@ -74,13 +76,15 @@ A iniciativa soma velocidade a um dado de 1 a 20. Os combatentes vivos voltam ao
 | Floresta Sombria | 4 lobisomens e 3 magos sombrios |
 | Fortaleza do Chefe | 1 orc, 1 esqueleto, 1 lobisomem e 1 chefe |
 
-O jogador começa com três tentativas e três poções. Uma derrota desconta uma tentativa e permite disputar a mesma fase. Esgotar as tentativas reinicia a progressão com a mesma formação. Na vitória, a equipe recupera HP e MP, recebe níveis, obtém dois pontos para distribuir e pode receber um item sorteado. A partir do nível 2, é possível desbloquear habilidades na tela Evolução. O chefe usa habilidades próprias enquanto tiver mana.
+O jogador começa com três tentativas e três poções. Uma derrota desconta uma tentativa e permite disputar a mesma fase. Esgotar as tentativas reinicia a progressão com a mesma formação. Na vitória, a equipe recupera HP e MP, recebe níveis, obtém dois pontos para distribuir e pode receber um item sorteado. As habilidades são liberadas sozinhas quando o personagem chega ao nível delas (2 ou 3).
+
+A dificuldade é escolhida na formação da equipe, de Estagiário a Deploy na Sexta-feira. Os números estão em [docs/EQUILIBRIO.md](docs/EQUILIBRIO.md). O chefe usa habilidades próprias enquanto tiver mana.
 
 O inventário é compartilhado. Poções recuperam HP e MP durante o turno. Armas, armaduras e acessórios são equipados no acampamento. Ao trocar um equipamento, a peça anterior retorna ao inventário.
 
 Cada batalha oferece três operações de **Desfazer**. A ação aliada mais recente é revertida pelos deltas de HP e MP, posturas, IDs de efeitos e unidade consumida. Dano ou cura já causado pelo efeito dessa ação também pode ser compensado. Ações inimigas e sua ordem permanecem registradas. Um combatente restaurado volta no final da fila. O histórico identifica os registros desfeitos e o replay permite avançar, retroceder, pausar e reiniciar.
 
-A tela Salvar está disponível entre batalhas. O arquivo `savegame.dat` v2 preserva fase, tentativas, vitórias, derrotas, equipe, níveis, atributos, HP/MP, habilidades, equipamentos, inventário, recompensas e histórico. A gravação usa um temporário e checksum. Uma falha de carregamento conserva o estado em memória.
+Dá para salvar no acampamento e durante a batalha. O arquivo `savegame.dat` v3 (o v2 ainda carrega) preserva a batalha em andamento, com a fila e o desfazer, fase, tentativas, vitórias, derrotas, equipe, níveis, atributos, HP/MP, habilidades, equipamentos, inventário, recompensas e histórico. A gravação usa um temporário e checksum. Uma falha de carregamento conserva o estado em memória.
 
 ## Complexidade das estruturas
 
@@ -108,7 +112,7 @@ A rotação da Fila em um turno reaproveita o nó e custa O(1). Cada TAD usa O(n
 | `src/historico/`, `src/savegame/` | Eventos, desfazer, replay e persistência. |
 | `tests/`, `docs/`, `screenshots/` | Testes, documentação e capturas do jogo. |
 
-[Auditoria](docs/AUDITORIA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Testes executados](docs/TESTES.md) · [Entrega](docs/ENTREGA.md) · [Progresso](PROGRESSO.md)
+[Auditoria](docs/AUDITORIA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Testes executados](docs/TESTES.md) · [Entrega](docs/ENTREGA.md) · [Progresso](PROGRESSO.md) · [Créditos e licenças](CREDITOS.md)
 
 ## Capturas do jogo
 
@@ -116,6 +120,8 @@ A rotação da Fila em um turno reaproveita o nó e custa O(1). Cada TAD usa O(n
 |---|---|
 | Menu | [menu.png](screenshots/menu.png) |
 | Seleção | [selecao_personagens.png](screenshots/selecao_personagens.png) |
+| Acampamento | [acampamento.png](screenshots/acampamento.png) |
+| Mapa | [mapa.png](screenshots/mapa.png) |
 | Batalha | [batalha.png](screenshots/batalha.png) |
 | Inventário | [inventario.png](screenshots/inventario.png) |
 | Recompensas | [recompensas.png](screenshots/recompensas.png) |
