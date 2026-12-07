@@ -4,9 +4,10 @@
 #include "save.h"
 #include "../campanha/jogo.h"
 
-#define SAVE_SESSAO_VERSAO 2
+#define SAVE_SESSAO_VERSAO 3
 
-/* Operações entre batalhas. O destino de carregar deve estar inicializado. */
+/* Grava também a batalha em andamento (turnos, efeitos e pilha de desfazer).
+   O destino de carregar deve estar inicializado. Arquivos v2 continuam válidos. */
 ResultadoSave save_sessao_gravar(const Jogo *jogo, const char *caminho);
 ResultadoSave save_sessao_carregar(Jogo *jogo, const char *caminho);
 

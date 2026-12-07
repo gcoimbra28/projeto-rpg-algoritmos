@@ -367,7 +367,69 @@ static int salvar_recuperar_sessao(void)
     CONFERE(d->tem_arma && d->habilidades[2].desbloqueada && combatente_ataque(d) == combatente_ataque(c));
     CONFERE(lido.inventario.inicio->item.quantidade == 3 && lido.equipe.pontos_atributo == 1);
     CONFERE(lido.historico.quantidade == 1 && lido.tem_recompensa && strcmp(lido.recompensa.nome, i.nome) == 0);
-    CONFERE(jogo_iniciar_batalha(&lido) && save_sessao_gravar(&lido, caminho) == SAVE_ERRO_PARAMETRO);
+    jogo_liberar(&j);
+    jogo_liberar(&lido);
+    remove(caminho);
+    return 1;
+}
+
+/* Desfazer no meio da luta, salvar, carregar: a batalha continua igual. */
+static int salvar_batalha_com_desfazer(void)
+{
+    const char *caminho = "build/teste-batalha.dat";
+    Jogo j, lido;
+    CONFERE(formar(&j));
+    jogo_inicializar(&lido);
+    CONFERE(jogo_iniciar_batalha(&j));
+    int acoes = 0;
+    while (acoes < 4)
+    {
+        jogo_avancar_turno(&j);
+        if (!j.turno_aliado)
+            continue;
+        Combatente *alvo = NULL;
+        for (int i = 0; i < j.batalha.qtd_inimigos; ++i)
+            if (combatente_esta_vivo(&j.batalha.inimigos[i]))
+                alvo = &j.batalha.inimigos[i];
+        int habilidade = j.atual->classe == CLASSE_MAGO ? 0 : 1;
+        if (!jogo_agir(&j, JOGO_HABILIDADE, alvo, habilidade, NULL))
+            CONFERE(jogo_agir(&j, JOGO_ATACAR, alvo, 0, NULL));
+        ++acoes;
+    }
+    CONFERE(jogo_desfazer(&j));
+    while (!j.turno_aliado)
+        jogo_avancar_turno(&j);
+
+    CONFERE(save_sessao_gravar(&j, caminho) == SAVE_SUCESSO);
+    CONFERE(save_sessao_carregar(&lido, caminho) == SAVE_SUCESSO);
+    CONFERE(lido.em_batalha && lido.turno_aliado && lido.atual == &lido.equipe.membros[j.atual->id - 1]);
+    CONFERE(lido.batalha.turno_atual == j.batalha.turno_atual);
+    CONFERE(lido.batalha.acoes_desfazer->usos == 1);
+    CONFERE(lido.batalha.acoes_desfazer->quantidade == j.batalha.acoes_desfazer->quantidade);
+    CONFERE(lido.batalha.historico.quantidade == j.batalha.historico.quantidade);
+    const NoFila *a = j.batalha.ordem_turnos.inicio, *b = lido.batalha.ordem_turnos.inicio;
+    for (; a != NULL; a = a->prox, b = b->prox)
+        CONFERE(b != NULL && a->participante->id == b->participante->id);
+    CONFERE(b == NULL);
+
+    /* O segundo desfazer dá o mesmo resultado na partida original e na carregada. */
+    CONFERE(jogo_desfazer(&j) && jogo_desfazer(&lido));
+    for (int i = 0; i < j.batalha.qtd_inimigos; ++i)
+        CONFERE(j.batalha.inimigos[i].atributos.hp == lido.batalha.inimigos[i].atributos.hp &&
+                (j.batalha.inimigos[i].efeitos.topo == NULL) == (lido.batalha.inimigos[i].efeitos.topo == NULL));
+    for (int i = 0; i < MAX_EQUIPE; ++i)
+        CONFERE(j.equipe.membros[i].atributos.hp == lido.equipe.membros[i].atributos.hp &&
+                j.equipe.membros[i].atributos.mp == lido.equipe.membros[i].atributos.mp);
+
+    /* Carregar por cima de uma batalha em andamento também funciona. */
+    CONFERE(save_sessao_carregar(&j, caminho) == SAVE_SUCESSO && j.em_batalha);
+    for (int i = 0; i < 500 && batalha_verificar_estado(&j.batalha) == BATALHA_EM_ANDAMENTO; ++i)
+    {
+        jogo_avancar_turno(&j);
+        for (int k = 0; j.turno_aliado && k < j.batalha.qtd_inimigos; ++k)
+            jogo_agir(&j, JOGO_ATACAR, &j.batalha.inimigos[k], 0, NULL);
+    }
+    CONFERE(jogo_concluir_batalha(&j));
     jogo_liberar(&j);
     jogo_liberar(&lido);
     remove(caminho);
@@ -422,6 +484,7 @@ int main(void)
         {"Quatro fases pela sessão de jogo", campanha_integrada},
         {"Histórico e navegação do replay", replay_navegacao},
         {"Save e load da sessão e substituição", salvar_recuperar_sessao},
+        {"Save no meio da batalha depois de desfazer", salvar_batalha_com_desfazer},
         {"Save ausente, legado, truncado e corrompido", salvar_arquivos_invalidos}
     };
     int passou = 0;

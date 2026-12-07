@@ -1,9 +1,11 @@
 #include "sessao.h"
+#include "../historico/desfazer.h"
 
 #include <errno.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -12,13 +14,14 @@
 #include <windows.h>
 #endif
 
-enum { LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
+enum { SAVE_SEM_BATALHA = 2, DESLOCAMENTO = 1 << 24, LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
 
 typedef struct {
     FILE *arquivo;
     int leitura;
     ResultadoSave erro;
     uint32_t crc;
+    uint32_t versao;
 } Fluxo;
 
 static void dados(Fluxo *f, void *memoria, size_t tamanho, int contabilizar)
@@ -262,6 +265,221 @@ static void historico(Fluxo *f, LogBatalha *log)
     }
 }
 
+/* Inteiro que pode ser negativo (variações de HP e MP do desfazer). */
+static void com_sinal(Fluxo *f, int *valor)
+{
+    int deslocado = f->leitura ? 0 : *valor + DESLOCAMENTO;
+    inteiro(f, &deslocado, 0, 2 * DESLOCAMENTO);
+    if (f->leitura)
+        *valor = deslocado - DESLOCAMENTO;
+}
+
+static void identificador(Fluxo *f, unsigned long *id)
+{
+    int valor = (int)*id;
+    inteiro(f, &valor, 0, INT_MAX - 1);
+    *id = (unsigned long)valor;
+}
+
+static Combatente *combatente_por_id(Jogo *j, int id)
+{
+    if (id >= 1 && id <= j->equipe.quantidade)
+        return &j->equipe.membros[id - 1];
+    int i = id - MAX_EQUIPE - 1;
+    return i >= 0 && i < j->batalha.qtd_inimigos ? &j->batalha.inimigos[i] : NULL;
+}
+
+/* Ponteiros para combatentes viram o id de cada um (0 = nenhum). */
+static void referencia(Fluxo *f, Jogo *j, Combatente **c, int obrigatoria)
+{
+    int id = !f->leitura && *c != NULL ? (*c)->id : 0;
+    inteiro(f, &id, obrigatoria, MAX_EQUIPE + MAX_INIMIGOS);
+    if (!f->leitura || f->erro != SAVE_SUCESSO)
+        return;
+    *c = combatente_por_id(j, id);
+    if (*c == NULL && id != 0)
+        f->erro = SAVE_ERRO_DADOS;
+}
+
+static void situacao(Fluxo *f, Combatente *c)
+{
+    inteiro(f, &c->defendendo, 0, 1);
+    inteiro(f, &c->esquivando, 0, 1);
+    inteiro(f, &c->turno_postura, 0, INT_MAX);
+
+    int total = 0;
+    if (!f->leitura)
+        for (const Efeito *e = c->efeitos.topo; e != NULL; e = e->prox)
+            ++total;
+    inteiro(f, &total, 0, LIMITE_HISTORICO);
+    const Efeito *no = f->leitura ? NULL : c->efeitos.topo;
+    for (int i = 0; i < total && f->erro == SAVE_SUCESSO; ++i)
+    {
+        Efeito e = {0};
+        if (no != NULL)
+            e = *no;
+        texto(f, e.nome, sizeof(e.nome), 1);
+        inteiro(f, &e.duracao, 1, INT_MAX);
+        inteiro(f, &e.tipo, VENENO, ATORDOAMENTO);
+        inteiro(f, &e.valor, 0, LIMITE_ATRIBUTO);
+        identificador(f, &e.id);
+        if (f->leitura && f->erro == SAVE_SUCESSO && !pilha_restaurar(&c->efeitos, &e))
+            f->erro = SAVE_ERRO_DADOS;
+        if (no != NULL)
+            no = no->prox;
+    }
+}
+
+static void inimigo(Fluxo *f, Combatente *c, int id)
+{
+    int classe = f->leitura ? CLASSE_MONSTRO : (int)c->classe;
+    inteiro(f, &classe, CLASSE_MONSTRO, CLASSE_BOSS);
+    if (f->erro != SAVE_SUCESSO)
+        return;
+    if (f->leitura)
+        combatente_inicializar(c, id, NULL, (ClassePersonagem)classe, TIME_INIMIGO);
+    texto(f, c->nome, sizeof(c->nome), 1);
+    inteiro(f, &c->nivel, 1, 100);
+    atributos(f, &c->atributos);
+    if (f->leitura)
+        c->vivo = c->atributos.hp > 0;
+    situacao(f, c);
+}
+
+static void fila(Fluxo *f, Jogo *j)
+{
+    Fila *ordem = &j->batalha.ordem_turnos;
+    int total = f->leitura ? 0 : ordem->tamanho;
+    inteiro(f, &total, 0, MAX_EQUIPE + MAX_INIMIGOS);
+    const NoFila *no = f->leitura ? NULL : ordem->inicio;
+    unsigned int presentes = 0;
+    for (int i = 0; i < total && f->erro == SAVE_SUCESSO; ++i)
+    {
+        Combatente *c = no != NULL ? no->participante : NULL;
+        referencia(f, j, &c, 1);
+        if (no != NULL)
+            no = no->prox;
+        if (!f->leitura || f->erro != SAVE_SUCESSO)
+            continue;
+        if ((presentes & (1U << c->id)) || !combatente_esta_vivo(c) || !fila_enfileirar(ordem, c))
+            f->erro = SAVE_ERRO_DADOS;
+        presentes |= 1U << c->id;
+    }
+}
+
+static void desfazer(Fluxo *f, Jogo *j)
+{
+    PilhaAcoesDesfazer *pilha = j->batalha.acoes_desfazer;
+    inteiro(f, &pilha->usos, 0, MAX_DESFAZER);
+    inteiro(f, &pilha->quantidade, 0, MAX_DESFAZER);
+    for (int i = 0; i < pilha->quantidade && f->erro == SAVE_SUCESSO; ++i)
+    {
+        RegistroAcaoDesfazer *r = &pilha->registros[i];
+        referencia(f, j, &r->autor, 1);
+        inteiro(f, &r->log_inicio, 0, LIMITE_HISTORICO);
+        inteiro(f, &r->log_fim, 0, LIMITE_HISTORICO);
+        inteiro(f, &r->turno_postura, 0, INT_MAX);
+        int tem_item = !f->leitura && r->item.quantidade != 0;
+        inteiro(f, &tem_item, 0, 1);
+        if (tem_item)
+            item(f, &r->item);
+        inteiro(f, &r->quantidade, 0, MAX_EQUIPE + MAX_INIMIGOS);
+        for (int k = 0; k < r->quantidade && f->erro == SAVE_SUCESSO; ++k)
+        {
+            AlteracaoAlvoDesfazer *a = &r->alvos[k];
+            referencia(f, j, &a->alvo, 1);
+            com_sinal(f, &a->variacao_hp);
+            com_sinal(f, &a->variacao_mp);
+            inteiro(f, &a->morte, 0, 1);
+            inteiro(f, &a->defesa_anterior, 0, 1);
+            inteiro(f, &a->esquiva_anterior, 0, 1);
+            inteiro(f, &a->postura_anterior, 0, INT_MAX);
+            identificador(f, &a->efeito_id);
+        }
+    }
+}
+
+static void batalha(Fluxo *f, Jogo *j)
+{
+    int ativa = f->leitura ? 0 : j->em_batalha;
+    inteiro(f, &ativa, 0, 1);
+    if (f->erro != SAVE_SUCESSO || !ativa)
+        return;
+
+    Batalha *b = &j->batalha;
+    if (f->leitura)
+    {
+        *b = (Batalha){.aliados = &j->equipe, .inventario = &j->inventario};
+        log_inicializar(&b->historico);
+        j->em_batalha = 1;
+        b->acoes_desfazer = malloc(sizeof(*b->acoes_desfazer));
+        if (b->acoes_desfazer == NULL)
+        {
+            f->erro = SAVE_ERRO_LEITURA;
+            return;
+        }
+        desfazer_acoes_inicializar(b->acoes_desfazer);
+    }
+
+    inteiro(f, &b->turno_atual, 1, INT_MAX);
+    inteiro(f, &b->qtd_inimigos, 1, MAX_INIMIGOS);
+    for (int i = 0; i < b->qtd_inimigos && f->erro == SAVE_SUCESSO; ++i)
+        inimigo(f, &b->inimigos[i], MAX_EQUIPE + 1 + i);
+    for (int i = 0; i < MAX_EQUIPE && f->erro == SAVE_SUCESSO; ++i)
+    {
+        situacao(f, &j->equipe.membros[i]);
+        atributos(f, &j->antes_da_batalha[i]);
+    }
+
+    fila(f, j);
+    inteiro(f, &j->turno_aliado, 0, 1);
+    if (j->turno_aliado)
+    {
+        referencia(f, j, &j->atual, 1);
+        if (f->leitura && f->erro == SAVE_SUCESSO)
+        {
+            if (j->atual->time != TIME_ALIADO || !combatente_esta_vivo(j->atual) ||
+                (b->no_atual = calloc(1, sizeof(*b->no_atual))) == NULL)
+                f->erro = SAVE_ERRO_DADOS;
+            else
+                b->no_atual->participante = j->atual;
+        }
+    }
+    desfazer(f, j);
+    historico(f, &b->historico);
+    if (f->leitura && f->erro == SAVE_SUCESSO &&
+        batalha_verificar_estado(b) != BATALHA_EM_ANDAMENTO)
+        f->erro = SAVE_ERRO_DADOS;
+}
+
+/* O jogo lido é montado numa cópia: ajusta os ponteiros para o endereço final. */
+static Combatente *realocar(Jogo *destino, const Combatente *c)
+{
+    return c != NULL ? combatente_por_id(destino, c->id) : NULL;
+}
+
+static void transferir(Jogo *destino, const Jogo *origem)
+{
+    *destino = *origem;
+    if (!destino->em_batalha)
+        return;
+    Batalha *b = &destino->batalha;
+    b->aliados = &destino->equipe;
+    b->inventario = &destino->inventario;
+    destino->atual = realocar(destino, destino->atual);
+    if (b->no_atual != NULL)
+        b->no_atual->participante = destino->atual;
+    for (NoFila *no = b->ordem_turnos.inicio; no != NULL; no = no->prox)
+        no->participante = realocar(destino, no->participante);
+    for (int i = 0; i < b->acoes_desfazer->quantidade; ++i)
+    {
+        RegistroAcaoDesfazer *r = &b->acoes_desfazer->registros[i];
+        r->autor = realocar(destino, r->autor);
+        for (int k = 0; k < r->quantidade; ++k)
+            r->alvos[k].alvo = realocar(destino, r->alvos[k].alvo);
+    }
+}
+
 static void sessao(Fluxo *f, Jogo *j)
 {
     Campanha *c = &j->campanha;
@@ -301,6 +519,8 @@ static void sessao(Fluxo *f, Jogo *j)
 
     inventario(f, &j->inventario);
     historico(f, &j->historico);
+    if (f->versao > SAVE_SEM_BATALHA)
+        batalha(f, j);
 }
 
 static ResultadoSave processar(Fluxo *f, Jogo *j)
@@ -313,9 +533,10 @@ static ResultadoSave processar(Fluxo *f, Jogo *j)
         return SAVE_ERRO_FORMATO;
 
     uint32_t versao = u32(f, SAVE_SESSAO_VERSAO, 1);
+    f->versao = versao;
     if (f->erro != SAVE_SUCESSO)
         return f->erro;
-    if (versao != SAVE_SESSAO_VERSAO)
+    if (versao != SAVE_SESSAO_VERSAO && versao != SAVE_SEM_BATALHA)
         return SAVE_ERRO_VERSAO;
 
     sessao(f, j);
@@ -347,7 +568,9 @@ static int publicar_arquivo(const char *temporario, const char *destino)
 
 ResultadoSave save_sessao_gravar(const Jogo *jogo, const char *caminho)
 {
-    if (jogo == NULL || jogo->em_batalha || caminho == NULL || caminho[0] == '\0')
+    if (jogo != NULL && jogo->em_batalha && jogo->batalha.estado != BATALHA_EM_ANDAMENTO)
+        return SAVE_ERRO_PARAMETRO;
+    if (jogo == NULL || caminho == NULL || caminho[0] == '\0')
         return SAVE_ERRO_PARAMETRO;
 
     char temporario[1024];
@@ -379,7 +602,7 @@ ResultadoSave save_sessao_gravar(const Jogo *jogo, const char *caminho)
 
 ResultadoSave save_sessao_carregar(Jogo *jogo, const char *caminho)
 {
-    if (jogo == NULL || jogo->em_batalha || caminho == NULL || caminho[0] == '\0')
+    if (jogo == NULL || caminho == NULL || caminho[0] == '\0')
         return SAVE_ERRO_PARAMETRO;
     FILE *arquivo = fopen(caminho, "rb");
     if (arquivo == NULL)
@@ -394,7 +617,7 @@ ResultadoSave save_sessao_carregar(Jogo *jogo, const char *caminho)
     if (resultado == SAVE_SUCESSO)
     {
         jogo_liberar(jogo);
-        *jogo = copia;
+        transferir(jogo, &copia);
     }
     else
         jogo_liberar(&copia);
