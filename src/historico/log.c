@@ -3,10 +3,6 @@
 #include <string.h>
 #include "log.h"
 
-/*
-    Fala configurar com o resto do projeto: Incompleto
-*/
-
 /* Copia um texto com limite de tamanho */
 static void copiar_texto(char *destino, const char *origem, int tamanho) {
     if (origem == NULL) {
@@ -42,7 +38,7 @@ int log_registrar(
     if (log == NULL || descricao == NULL)
         return 0;
 
-    if (tipo < LOG_INICIO_BATALHA || tipo > LOG_OUTRO)
+    if (tipo < LOG_INICIO_BATALHA || tipo > LOG_RECOMPENSA)
         return 0;
 
     if (rodada < 0)
@@ -58,12 +54,16 @@ int log_registrar(
     novo->tipo = tipo;
     novo->valor = valor;
     novo->referencia = referencia;
+    novo->ator_id = 0;
+    novo->alvo_id = 0;
+    novo->desfeito = 0;
 
     copiar_texto(novo->ator, ator, sizeof(novo->ator));
     copiar_texto(novo->alvo, alvo, sizeof(novo->alvo));
     copiar_texto(novo->descricao, descricao, sizeof(novo->descricao));
 
     novo->prox = NULL;
+    novo->anterior = log->fim;
 
     /* Insere no final para preservar a ordem dos acontecimentos */
     if (log->inicio == NULL) {
@@ -93,10 +93,44 @@ int log_registrar_desfazer(
         LOG_DESFAZER,
         jogador,
         NULL,
-        "Jogador restaurou um estado anterior da batalha",
+        "Ação aliada desfeita",
         0,
         referencia
     );
+}
+
+void log_marcar_desfeito(LogBatalha *log, int inicio, int fim)
+{
+    if (log == NULL || inicio <= 0)
+        return;
+
+    for (NoLog *no = log->fim; no != NULL && no->sequencia >= inicio; no = no->anterior)
+        if (no->sequencia <= fim || no->referencia == inicio)
+            no->desfeito = 1;
+}
+
+void log_anexar(LogBatalha *destino, LogBatalha *origem)
+{
+    if (destino == NULL || origem == NULL || destino == origem || origem->inicio == NULL)
+        return;
+
+    int anterior = destino->proxima_sequencia - 1;
+    for (NoLog *no = origem->inicio; no != NULL; no = no->prox)
+    {
+        no->sequencia += anterior;
+        if (no->referencia > 0)
+            no->referencia += anterior;
+    }
+
+    origem->inicio->anterior = destino->fim;
+    if (destino->fim != NULL)
+        destino->fim->prox = origem->inicio;
+    else
+        destino->inicio = origem->inicio;
+    destino->fim = origem->fim;
+    destino->quantidade += origem->quantidade;
+    destino->proxima_sequencia += origem->quantidade;
+    log_inicializar(origem);
 }
 
 /* Retorna o primeiro registro */

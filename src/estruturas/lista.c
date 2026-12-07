@@ -63,7 +63,9 @@ void lista_inicializar(ListaInventario *lista)
 int lista_inserir(ListaInventario *lista, const Item *item)
 {
     if (lista == NULL || item == NULL ||
-        item->nome[0] == '\0' || item->quantidade <= 0)
+        item->nome[0] == '\0' ||
+        memchr(item->nome, '\0', sizeof(item->nome)) == NULL ||
+        item->quantidade <= 0)
     {
         return 0;
     }

@@ -3,11 +3,6 @@
 
 #include "log.h"
 
-/*
-    Fala configurar com o resto do projeto: Incompleto
-*/
-
-/* Estrutura responsavel pelo replay */
 typedef struct {
     const LogBatalha *historico;
     const NoLog *atual;
@@ -15,22 +10,16 @@ typedef struct {
     int reproduzindo;
 } Replay;
 
-/* Inicializacao */
 void replay_inicializar(Replay *replay);
-
-/* Preparacao e controle */
 int replay_iniciar(Replay *replay, const LogBatalha *historico);
 void replay_reiniciar(Replay *replay);
-
-/* Reproducao dos acontecimentos */
 const NoLog *replay_proximo(Replay *replay);
+const NoLog *replay_anterior(Replay *replay);
+const NoLog *replay_atual(const Replay *replay);
+void replay_alternar_pausa(Replay *replay);
 void replay_exibir_proximo(Replay *replay);
-
-/* Verificacoes */
-int replay_finalizado(Replay *replay);
-int replay_vazio(Replay *replay);
-
-/* Encerramento */
+int replay_finalizado(const Replay *replay);
+int replay_vazio(const Replay *replay);
 void replay_finalizar(Replay *replay);
 
 #endif

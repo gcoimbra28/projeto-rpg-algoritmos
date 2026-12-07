@@ -1,5 +1,6 @@
 #ifndef INIMIGO_H
 #define INIMIGO_H
+#include "../campanha/fases.h"
 
 #include "../personagens/personagens.h"
 
@@ -47,5 +48,6 @@ void inimigo_para_combatente(const Inimigo *inimigo, Combatente *out);
 
 /* Nome legivel do tipo (para log / interface). */
 const char *inimigo_nome_tipo(TipoInimigo tipo);
+int inimigos_gerar_fase(TipoFase fase, Inimigo inimigos[MAX_INIMIGOS]);
 
 #endif /* INIMIGO_H */

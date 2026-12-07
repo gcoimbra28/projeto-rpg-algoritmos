@@ -42,5 +42,7 @@ int pilha_reduzir_duracao(PilhaEfeitos *pilha, int tipo, int quantidade);
 /* Verificacao e liberacao */
 int pilha_vazia(PilhaEfeitos *pilha);
 void pilha_liberar(PilhaEfeitos *pilha);
+/* O destino deve estar vazio. Preserva a ordem e os identificadores. */
+int pilha_clonar(const PilhaEfeitos *origem, PilhaEfeitos *destino);
 
 #endif

@@ -1,10 +1,6 @@
 #ifndef LOG_H
 #define LOG_H
 
-/*
-    Fala configurar com o resto do projeto: Incompleto
-*/
-
 /* Tipos de acontecimentos registrados no historico */
 #define LOG_INICIO_BATALHA 1
 #define LOG_ATAQUE 2
@@ -17,6 +13,10 @@
 #define LOG_DESFAZER 9
 #define LOG_FIM_BATALHA 10
 #define LOG_OUTRO 11
+#define LOG_DEFESA 12
+#define LOG_ESQUIVA 13
+#define LOG_DERROTA 14
+#define LOG_RECOMPENSA 15
 
 /* Estrutura de cada acontecimento */
 typedef struct NoLog {
@@ -29,11 +29,15 @@ typedef struct NoLog {
     char descricao[150];
 
     int valor;
+    int ator_id;
+    int alvo_id;
+    int desfeito;
 
     /* Referencia ao registro relacionado, se houver */
     int referencia;
 
     struct NoLog *prox;
+    struct NoLog *anterior;
 } NoLog;
 
 /* Estrutura principal do historico */
@@ -66,6 +70,10 @@ int log_registrar_desfazer(
     const char *jogador,
     int referencia
 );
+
+void log_marcar_desfeito(LogBatalha *log, int inicio, int fim);
+/* Transfere os registros, ajustando as referências à sequência do destino. */
+void log_anexar(LogBatalha *destino, LogBatalha *origem);
 
 /* Consulta dos registros */
 NoLog *log_primeiro(LogBatalha *log);

@@ -9,6 +9,28 @@
 
 static unsigned long proximo_id_efeito = 1;
 
+int pilha_clonar(const PilhaEfeitos *origem, PilhaEfeitos *destino)
+{
+    if (origem == NULL || destino == NULL || destino == origem || destino->topo != NULL)
+        return 0;
+
+    Efeito **fim = &destino->topo;
+    for (const Efeito *atual = origem->topo; atual != NULL; atual = atual->prox)
+    {
+        Efeito *novo = malloc(sizeof(*novo));
+        if (novo == NULL)
+        {
+            pilha_liberar(destino);
+            return 0;
+        }
+        *novo = *atual;
+        novo->prox = NULL;
+        *fim = novo;
+        fim = &novo->prox;
+    }
+    return 1;
+}
+
 // Inicializa a pilha
 void pilha_inicializar(PilhaEfeitos *pilha)
 {

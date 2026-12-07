@@ -1,36 +1,77 @@
 CC = gcc
+CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -Werror
+CPPFLAGS += -Isrc
+PKG_CONFIG ?= pkg-config
+BUILD ?= build
 
-CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Werror -finput-charset=UTF-8 -fexec-charset=UTF-8
+ifeq ($(OS),Windows_NT)
+EXT = .exe
+RAYLIB_PADRAO = -lraylib -lopengl32 -lgdi32 -lwinmm
+else
+RAYLIB_PADRAO = -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+endif
 
-INCLUDES = -Isrc -Isrc/estruturas -Isrc/personagens -Isrc/classesPerson -Isrc/campanha -Isrc/batalha -Isrc/historico -Isrc/inimigos -Isrc/savegame
+RAYLIB_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags raylib 2>$(NULO))
+RAYLIB_LIBS ?= $(or $(shell $(PKG_CONFIG) --libs raylib 2>$(NULO)),$(RAYLIB_PADRAO))
 
-SRC = src/main.c \
-      src/batalha/batalha.c \
-      src/campanha/campanha.c \
-      src/campanha/fases.c \
-      src/campanha/recompensas.c \
-      src/classesPerson/classes.c \
-      src/estruturas/fila.c \
-      src/estruturas/lista.c \
-      src/estruturas/pilha.c \
-      src/historico/desfazer.c \
-      src/historico/log.c \
-      src/historico/replay.c \
-      src/inimigos/inimigo.c \
-      src/personagens/personagens.c \
-      src/savegame/save.c
+EXEC ?= rpg$(EXT)
+TESTES = $(BUILD)/testes$(EXT)
+TESTE_INTERFACE = $(BUILD)/teste-interface$(EXT)
+MOTOR = $(wildcard src/batalha/*.c src/campanha/*.c src/classesPerson/*.c \
+                 src/combatente/*.c src/estruturas/*.c src/historico/*.c \
+                 src/inimigos/*.c src/personagens/*.c src/savegame/*.c)
+OBJ_MOTOR = $(patsubst %.c,$(BUILD)/%.o,$(MOTOR))
+OBJ_APP = $(BUILD)/src/main.o $(BUILD)/src/interface/interface.o
+OBJ_TESTES = $(BUILD)/tests/testes.o
 
-OBJ = $(SRC:.c=.o)
+ifeq ($(SHELL),cmd.exe)
+NULO = NUL
+CRIAR_PASTA = if not exist "$(subst /,\,$(dir $@))" mkdir "$(subst /,\,$(dir $@))"
+RODAR_TESTES = "$(subst /,\,$(TESTES))"
+RODAR_INTERFACE = "$(subst /,\,$(TESTE_INTERFACE))"
+LIMPAR = if exist "build" rmdir /S /Q "build"
+LIMPAR_EXEC = if exist "rpg$(EXT)" del /Q "rpg$(EXT)"
+else
+NULO = /dev/null
+CRIAR_PASTA = mkdir -p $(dir $@)
+RODAR_TESTES = ./$(TESTES)
+RODAR_INTERFACE = ./$(TESTE_INTERFACE)
+LIMPAR = rm -rf -- build
+LIMPAR_EXEC = rm -f -- rpg$(EXT)
+endif
 
-EXEC = rpg.exe
-
+.PHONY: all test test-interface clean debug memcheck
 all: $(EXEC)
 
-$(EXEC): $(OBJ)
-	$(CC) $(OBJ) -o $(EXEC)
+$(EXEC): $(OBJ_MOTOR) $(OBJ_APP)
+	$(CC) $(LDFLAGS) $^ $(RAYLIB_LIBS) $(LDLIBS) -o $@
 
-%.o: %.c
-	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+$(TESTES): $(OBJ_MOTOR) $(OBJ_TESTES)
+	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+$(TESTE_INTERFACE): $(OBJ_MOTOR) $(BUILD)/tests/teste_interface.o
+	$(CC) $(LDFLAGS) $^ $(RAYLIB_LIBS) $(LDLIBS) -o $@
+
+$(BUILD)/src/interface/interface.o $(BUILD)/tests/teste_interface.o: CPPFLAGS += $(RAYLIB_CFLAGS)
+
+$(BUILD)/%.o: %.c
+	@$(CRIAR_PASTA)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+
+test: $(TESTES)
+	$(RODAR_TESTES)
+
+test-interface: $(TESTE_INTERFACE)
+	$(RODAR_INTERFACE)
+
+debug:
+	$(MAKE) BUILD=build/debug EXEC=build/debug/rpg$(EXT) CFLAGS="$(CFLAGS) -O0 -g3" all
+
+memcheck:
+	$(MAKE) BUILD=build/sanitizers CFLAGS="$(CFLAGS) -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined" test
 
 clean:
-	rm -f $(OBJ) $(EXEC)
+	$(LIMPAR)
+	$(LIMPAR_EXEC)
+
+-include $(OBJ_MOTOR:.o=.d) $(OBJ_APP:.o=.d) $(OBJ_TESTES:.o=.d) $(BUILD)/tests/teste_interface.d
