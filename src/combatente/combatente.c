@@ -294,6 +294,15 @@ int combatente_distribuir_atributo(Combatente *c, TipoAtributo atributo, int pon
     return 1;
 }
 
+int combatente_atualizar_habilidades(Combatente *c)
+{
+    int novas = 0;
+    for (int i = 0; c != NULL && i < c->qtd_habilidades; ++i)
+        if (c->nivel >= c->habilidades[i].nivel_minimo)
+            novas += combatente_desbloquear_habilidade(c, i);
+    return novas;
+}
+
 int combatente_desbloquear_habilidade(Combatente *c, int indice)
 {
     if (c == NULL || indice < 0 || indice >= c->qtd_habilidades)

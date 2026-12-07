@@ -299,8 +299,15 @@ static int campanha_integrada(void)
                 }
         }
         CONFERE(j.batalha.estado == BATALHA_VITORIA && jogo_concluir_batalha(&j));
+        for (int i = 0; i < MAX_EQUIPE; ++i)
+            for (int h = 0; h < j.equipe.membros[i].qtd_habilidades; ++h)
+                CONFERE(j.equipe.membros[i].habilidades[h].desbloqueada ==
+                        (j.equipe.membros[i].nivel >= j.equipe.membros[i].habilidades[h].nivel_minimo));
         CONFERE(j.campanha.vitorias == fase && j.equipe.membros[0].nivel == fase + 1);
     }
+    for (int i = 0; i < MAX_EQUIPE; ++i)
+        for (int h = 0; h < j.equipe.membros[i].qtd_habilidades; ++h)
+            CONFERE(j.equipe.membros[i].habilidades[h].desbloqueada);
     CONFERE(campanha_concluida(&j.campanha) && !jogo_iniciar_batalha(&j));
     CONFERE(j.historico.quantidade > 20 && j.historico.fim->tipo == LOG_FIM_BATALHA);
     jogo_liberar(&j);

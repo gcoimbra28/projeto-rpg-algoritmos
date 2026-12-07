@@ -22,6 +22,8 @@ static void add_hab(Habilidade *lista, int *qtd, int max,
     h->alvo_em_area = area;
     h->pode_autousar = pode_autousar;
     h->desbloqueada = desbloqueada;
+    /* Iniciais no nível 1; golpe especial no 2; especial em área, mais forte, no 3. */
+    h->nivel_minimo = desbloqueada ? 1 : (area ? 3 : 2);
     h->tipo_efeito = tipo_efeito;
     h->valor_efeito = valor_efeito;
     h->duracao_efeito = duracao_efeito;

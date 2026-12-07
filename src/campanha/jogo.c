@@ -186,6 +186,11 @@ static void premiar(Jogo *jogo)
         Combatente *c = &jogo->equipe.membros[i];
         sorte += combatente_sorte(c);
         ++c->nivel;
+        for (int h = 0; h < c->qtd_habilidades; ++h)
+            if (!c->habilidades[h].desbloqueada && c->nivel >= c->habilidades[h].nivel_minimo)
+                log_registrar(&jogo->batalha.historico, jogo->batalha.turno_atual, LOG_RECOMPENSA,
+                              c->nome, NULL, c->habilidades[h].nome, c->nivel, 0);
+        combatente_atualizar_habilidades(c);
     }
     jogo->equipe.pontos_atributo += 2;
 
@@ -307,7 +312,9 @@ int jogo_distribuir_ponto(Jogo *jogo, int membro, TipoAtributo atributo)
 int jogo_desbloquear(Jogo *jogo, int membro, int habilidade)
 {
     Combatente *c = membro_disponivel(jogo, membro);
-    return c != NULL && c->nivel >= 2 && combatente_desbloquear_habilidade(c, habilidade);
+    return c != NULL && habilidade >= 0 && habilidade < c->qtd_habilidades &&
+           c->nivel >= c->habilidades[habilidade].nivel_minimo &&
+           combatente_desbloquear_habilidade(c, habilidade);
 }
 
 const char *jogo_nome_fase(TipoFase fase)

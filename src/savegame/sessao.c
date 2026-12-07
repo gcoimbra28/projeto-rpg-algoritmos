@@ -165,6 +165,8 @@ static void membro(Fluxo *f, Combatente *c, int id, int nivel)
     if (f->leitura)
         for (int i = 0; i < c->qtd_habilidades; ++i)
             c->habilidades[i].desbloqueada = (bits >> i) & 1;
+    if (f->leitura)
+        combatente_atualizar_habilidades(c);
 
     equipamento(f, &c->tem_arma, &c->arma, ARMA);
     equipamento(f, &c->tem_armadura, &c->armadura, ARMADURA);

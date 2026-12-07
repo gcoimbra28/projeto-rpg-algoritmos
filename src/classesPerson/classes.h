@@ -42,6 +42,7 @@ typedef struct {
     int alvo_em_area;
     int pode_autousar;
     int desbloqueada;
+    int nivel_minimo;   /* nível em que a habilidade é liberada sozinha */
     int tipo_efeito;    /* 0 = nenhum; macros de pilha.h */
     int valor_efeito;
     int duracao_efeito;
