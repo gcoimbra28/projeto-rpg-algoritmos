@@ -2028,7 +2028,7 @@ static void executar(Interface *ui, int comando)
         if (j->em_batalha)
             abrir(ui, BATALHA);
         else if (j->equipe.quantidade == 0)
-            abrir(ui, CARREGAMENTO);
+            executar(ui, CARREGAR);
         else
             abrir(ui, j->equipe.quantidade == MAX_EQUIPE ? ACAMPAMENTO : SELECAO);
         break;
@@ -2057,6 +2057,15 @@ static void executar(Interface *ui, int comando)
     }
     case ABRIR_CONFIG: abrir(ui, CONFIGURACOES); break;
     case ABRIR_HISTORICO:
+        /* Jogo recém-aberto: mostra o histórico da partida salva, sem precisar carregá-la antes. */
+        if (j->equipe.quantidade == 0 && save_existe(SAVE_ARQUIVO))
+        {
+            ResultadoSave res = save_sessao_carregar(j, SAVE_ARQUIVO);
+            if (res == SAVE_SUCESSO)
+                preparar_animacoes(ui);
+            else
+                mensagem(ui, save_mensagem(res));
+        }
         ui->origem_historico = ui->tela;
         ui->pagina = 0;
         abrir(ui, HISTORICO);
@@ -2130,7 +2139,9 @@ static void executar(Interface *ui, int comando)
         if (jogo_desfazer(j))
         {
             ui->selecao = LIVRE;
-            mensagem(ui, "A última ação aliada foi desfeita.");
+            ui->relogio = 0.0f;
+            preparar_animacoes(ui);
+            mensagem(ui, TextFormat("O tempo voltou: é a vez de %s.", j->atual->nome));
         }
         else
             mensagem(ui, "Não foi possível desfazer.");

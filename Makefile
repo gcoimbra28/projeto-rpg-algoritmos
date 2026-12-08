@@ -61,22 +61,26 @@ $(BUILD)/%.o: %.c
 	@$(CRIAR_PASTA)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
+# Testes e versao web ficam so na maquina de quem desenvolve (ver .gitignore).
+ifneq ($(wildcard tests/testes.c),)
 test: $(TESTES)
 	$(RODAR_TESTES)
 
 test-interface: $(TESTE_INTERFACE)
 	$(RODAR_INTERFACE)
 
-debug:
-	$(MAKE) BUILD=build/debug EXEC=build/debug/rpg$(EXT) CFLAGS="$(CFLAGS) -O0 -g3" all
-
 memcheck:
 	$(MAKE) BUILD=build/sanitizers CFLAGS="$(CFLAGS) -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined" test
+endif
+
+debug:
+	$(MAKE) BUILD=build/debug EXEC=build/debug/rpg$(EXT) CFLAGS="$(CFLAGS) -O0 -g3" all
 
 clean:
 	$(LIMPAR)
 	$(LIMPAR_EXEC)
 
+ifneq ($(wildcard web/shell.html),)
 # Versão para o navegador: precisa do Emscripten e da Raylib compilada para web.
 EMCC ?= emcc
 RAYLIB_WEB ?= ../libs/raylib-6.2_webassembly
@@ -84,5 +88,6 @@ web:
 	$(EMCC) src/main.c $(wildcard src/interface/*.c) $(MOTOR) -o web/index.html -Os -Wall -Wextra -std=gnu11 -DPLATFORM_WEB -Isrc \
 	-I$(RAYLIB_WEB)/include -s USE_GLFW=3 -s ALLOW_MEMORY_GROWTH=1 -s STACK_SIZE=1048576 -s FORCE_FILESYSTEM=1 \
 	-lidbfs.js --preload-file assets --shell-file web/shell.html $(RAYLIB_WEB)/lib/libraylib.web.a
+endif
 
 -include $(OBJ_MOTOR:.o=.d) $(OBJ_APP:.o=.d) $(OBJ_TESTES:.o=.d) $(BUILD)/tests/teste_interface.d

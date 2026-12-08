@@ -155,55 +155,64 @@ void jogo_avancar_turno(Jogo *jogo)
     encerrar_turno(jogo);
 }
 
+/* Executa a acao do aliado atual. Retorna 0 se ela nao for permitida. */
+static int executar_acao(Jogo *jogo, AcaoJogo acao, Combatente *alvo, int habilidade, const char *item)
+{
+    Combatente *atual = jogo->atual;
+    Batalha *b = &jogo->batalha;
+    switch (acao)
+    {
+    case JOGO_ATACAR:
+        for (int i = 0; i < b->qtd_inimigos; ++i)
+            if (alvo == &b->inimigos[i] && combatente_esta_vivo(alvo))
+            {
+                batalha_atacar(b, atual, alvo, NULL);
+                return 1;
+            }
+        return 0;
+    case JOGO_DEFENDER: return batalha_adotar_postura(b, atual, POSTURA_DEFESA);
+    case JOGO_ESQUIVAR: return batalha_adotar_postura(b, atual, POSTURA_ESQUIVA);
+    case JOGO_HABILIDADE: return batalha_usar_habilidade(b, atual, habilidade, alvo, NULL) >= 0;
+    case JOGO_USAR_ITEM: return batalha_usar_item(b, atual, item);
+    default: return 0;
+    }
+}
+
+/* Fotografa a batalha, age e so guarda a fotografia se a acao valeu. */
 int jogo_agir(Jogo *jogo, AcaoJogo acao, Combatente *alvo, int habilidade, const char *item)
 {
     if (!jogo->em_batalha || !jogo->turno_aliado || jogo->atual == NULL ||
         batalha_verificar_estado(&jogo->batalha) != BATALHA_EM_ANDAMENTO)
         return 0;
 
-    Combatente *atual = jogo->atual;
-    Batalha *b = &jogo->batalha;
-    switch (acao)
+    EstadoBatalha antes;
+    if (!desfazer_capturar(&antes, &jogo->batalha, jogo->atual))
+        return 0;
+    const Item *gasto = acao == JOGO_USAR_ITEM ? lista_buscar(&jogo->inventario, item) : NULL;
+    if (gasto != NULL)
     {
-    case JOGO_ATACAR:
-    {
-        int valido = 0;
-        for (int i = 0; i < b->qtd_inimigos; ++i)
-            if (alvo == &b->inimigos[i] && combatente_esta_vivo(alvo))
-                valido = 1;
-        if (!valido)
-            return 0;
-        batalha_atacar(b, atual, alvo, NULL);
-        break;
+        antes.item = *gasto;
+        antes.item.quantidade = 1;
     }
-    case JOGO_DEFENDER:
-    case JOGO_ESQUIVAR:
-        if (!batalha_adotar_postura(b, atual, acao == JOGO_DEFENDER ? POSTURA_DEFESA : POSTURA_ESQUIVA))
-            return 0;
-        break;
-    case JOGO_HABILIDADE:
-        if (batalha_usar_habilidade(b, atual, habilidade, alvo, NULL) < 0)
-            return 0;
-        break;
-    case JOGO_USAR_ITEM:
-        if (!batalha_usar_item(b, atual, item))
-            return 0;
-        break;
-    default:
+    if (!executar_acao(jogo, acao, alvo, habilidade, item))
+    {
+        desfazer_descartar(&antes);
         return 0;
     }
+    desfazer_empilhar(jogo->batalha.acoes_desfazer, &antes);
     encerrar_turno(jogo);
     return 1;
 }
 
+/* Volta no tempo: a batalha inteira retorna ao momento em que o ultimo aliado ia agir. */
 int jogo_desfazer(Jogo *jogo)
 {
     if (!jogo->em_batalha ||
         !desfazer_acoes_aplicar(jogo->batalha.acoes_desfazer, &jogo->batalha))
         return 0;
     jogo->desfazer_usados = jogo->batalha.acoes_desfazer->usos;
-    if (jogo->atual != NULL && !combatente_esta_vivo(jogo->atual))
-        encerrar_turno(jogo);
+    jogo->atual = jogo->batalha.no_atual->participante;
+    jogo->turno_aliado = 1;
     return 1;
 }
 

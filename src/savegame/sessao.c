@@ -14,7 +14,7 @@
 #include <windows.h>
 #endif
 
-enum { SAVE_SEM_BATALHA = 2, SAVE_SEM_USOS = 3, DESLOCAMENTO = 1 << 24, LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
+enum { SAVE_SEM_BATALHA = 2, SAVE_SEM_USOS = 3, SAVE_DESFAZER_ANTIGO = 4, LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
 
 typedef struct {
     FILE *arquivo;
@@ -265,15 +265,6 @@ static void historico(Fluxo *f, LogBatalha *log)
     }
 }
 
-/* Inteiro que pode ser negativo (variações de HP e MP do desfazer). */
-static void com_sinal(Fluxo *f, int *valor)
-{
-    int deslocado = f->leitura ? 0 : *valor + DESLOCAMENTO;
-    inteiro(f, &deslocado, 0, 2 * DESLOCAMENTO);
-    if (f->leitura)
-        *valor = deslocado - DESLOCAMENTO;
-}
-
 static void identificador(Fluxo *f, unsigned long *id)
 {
     int valor = (int)*id;
@@ -367,36 +358,102 @@ static void fila(Fluxo *f, Jogo *j)
     }
 }
 
+/* Ate a v4 o desfazer guardava so as diferencas, sem o turno: le e descarta. */
+static void desfazer_antigo(Fluxo *f, Jogo *j, int quantidade)
+{
+    int ignorado = 0;
+    unsigned long id = 0;
+    Combatente *c = NULL;
+    for (int i = 0; i < quantidade && f->erro == SAVE_SUCESSO; ++i)
+    {
+        Item gasto = {0};
+        int tem_item = 0, alvos = 0;
+        referencia(f, j, &c, 1);
+        inteiro(f, &ignorado, 0, LIMITE_HISTORICO);
+        inteiro(f, &ignorado, 0, LIMITE_HISTORICO);
+        inteiro(f, &ignorado, 0, INT_MAX);
+        inteiro(f, &tem_item, 0, 1);
+        if (tem_item)
+            item(f, &gasto);
+        inteiro(f, &alvos, 0, MAX_EQUIPE + MAX_INIMIGOS);
+        for (int k = 0; k < alvos && f->erro == SAVE_SUCESSO; ++k)
+        {
+            referencia(f, j, &c, 1);
+            for (int n = 0; n < 6; ++n)
+                inteiro(f, &ignorado, 0, INT_MAX);
+            identificador(f, &id);
+        }
+    }
+}
+
+static void estado_combatente(Fluxo *f, EstadoCombatente *e, const Combatente *c)
+{
+    /* situacao() trabalha com um Combatente: usa um provisorio para os campos em comum. */
+    Combatente t = {.defendendo = e->defendendo, .esquivando = e->esquivando,
+                    .turno_postura = e->turno_postura, .efeitos = e->efeitos};
+    inteiro(f, &e->hp, 0, combatente_hp_max(c));
+    inteiro(f, &e->mp, 0, combatente_mp_max(c));
+    situacao(f, &t);
+    e->defendendo = t.defendendo;
+    e->esquivando = t.esquivando;
+    e->turno_postura = t.turno_postura;
+    e->efeitos = t.efeitos;
+}
+
+static int vida_no_estado(const EstadoBatalha *e, const Combatente *c)
+{
+    return c->id <= MAX_EQUIPE ? e->aliados[c->id - 1].hp : e->inimigos[c->id - MAX_EQUIPE - 1].hp;
+}
+
+static void estado_batalha(Fluxo *f, Jogo *j, EstadoBatalha *e)
+{
+    referencia(f, j, &e->autor, 1);
+    inteiro(f, &e->turno, 1, INT_MAX);
+    inteiro(f, &e->log_inicio, 1, LIMITE_HISTORICO);
+    int tem_item = !f->leitura && e->item.quantidade != 0;
+    inteiro(f, &tem_item, 0, 1);
+    if (tem_item)
+        item(f, &e->item);
+    for (int i = 0; i < MAX_EQUIPE && f->erro == SAVE_SUCESSO; ++i)
+        estado_combatente(f, &e->aliados[i], &j->equipe.membros[i]);
+    for (int i = 0; i < j->batalha.qtd_inimigos && f->erro == SAVE_SUCESSO; ++i)
+        estado_combatente(f, &e->inimigos[i], &j->batalha.inimigos[i]);
+
+    inteiro(f, &e->tamanho_fila, 0, MAX_EQUIPE + MAX_INIMIGOS);
+    for (int i = 0; i < e->tamanho_fila && f->erro == SAVE_SUCESSO; ++i)
+        referencia(f, j, &e->fila[i], 1);
+    if (!f->leitura || f->erro != SAVE_SUCESSO)
+        return;
+
+    /* Confere: autor aliado, todos vivos naquele momento e ninguem repetido. */
+    unsigned int presentes = 1U << e->autor->id;
+    int valido = e->autor->time == TIME_ALIADO && vida_no_estado(e, e->autor) > 0;
+    for (int i = 0; i < e->tamanho_fila; ++i)
+    {
+        unsigned int bit = 1U << e->fila[i]->id;
+        valido = valido && !(presentes & bit) && vida_no_estado(e, e->fila[i]) > 0;
+        presentes |= bit;
+    }
+    if (!valido)
+        f->erro = SAVE_ERRO_DADOS;
+}
+
 static void desfazer(Fluxo *f, Jogo *j)
 {
     PilhaAcoesDesfazer *pilha = j->batalha.acoes_desfazer;
+    int quantidade = f->leitura ? 0 : pilha->quantidade;
     inteiro(f, &pilha->usos, 0, MAX_DESFAZER);
-    inteiro(f, &pilha->quantidade, 0, MAX_DESFAZER);
-    for (int i = 0; i < pilha->quantidade && f->erro == SAVE_SUCESSO; ++i)
+    inteiro(f, &quantidade, 0, MAX_DESFAZER);
+    if (f->erro != SAVE_SUCESSO)
+        return;
+    if (f->versao <= SAVE_DESFAZER_ANTIGO)
     {
-        RegistroAcaoDesfazer *r = &pilha->registros[i];
-        referencia(f, j, &r->autor, 1);
-        inteiro(f, &r->log_inicio, 0, LIMITE_HISTORICO);
-        inteiro(f, &r->log_fim, 0, LIMITE_HISTORICO);
-        inteiro(f, &r->turno_postura, 0, INT_MAX);
-        int tem_item = !f->leitura && r->item.quantidade != 0;
-        inteiro(f, &tem_item, 0, 1);
-        if (tem_item)
-            item(f, &r->item);
-        inteiro(f, &r->quantidade, 0, MAX_EQUIPE + MAX_INIMIGOS);
-        for (int k = 0; k < r->quantidade && f->erro == SAVE_SUCESSO; ++k)
-        {
-            AlteracaoAlvoDesfazer *a = &r->alvos[k];
-            referencia(f, j, &a->alvo, 1);
-            com_sinal(f, &a->variacao_hp);
-            com_sinal(f, &a->variacao_mp);
-            inteiro(f, &a->morte, 0, 1);
-            inteiro(f, &a->defesa_anterior, 0, 1);
-            inteiro(f, &a->esquiva_anterior, 0, 1);
-            inteiro(f, &a->postura_anterior, 0, INT_MAX);
-            identificador(f, &a->efeito_id);
-        }
+        desfazer_antigo(f, j, quantidade);
+        return;
     }
+    pilha->quantidade = quantidade;
+    for (int i = 0; i < quantidade && f->erro == SAVE_SUCESSO; ++i)
+        estado_batalha(f, j, &pilha->registros[i]);
 }
 
 static void batalha(Fluxo *f, Jogo *j)
@@ -477,10 +534,10 @@ static void transferir(Jogo *destino, const Jogo *origem)
         no->participante = realocar(destino, no->participante);
     for (int i = 0; i < b->acoes_desfazer->quantidade; ++i)
     {
-        RegistroAcaoDesfazer *r = &b->acoes_desfazer->registros[i];
-        r->autor = realocar(destino, r->autor);
-        for (int k = 0; k < r->quantidade; ++k)
-            r->alvos[k].alvo = realocar(destino, r->alvos[k].alvo);
+        EstadoBatalha *e = &b->acoes_desfazer->registros[i];
+        e->autor = realocar(destino, e->autor);
+        for (int k = 0; k < e->tamanho_fila; ++k)
+            e->fila[k] = realocar(destino, e->fila[k]);
     }
 }
 
@@ -540,7 +597,8 @@ static ResultadoSave processar(Fluxo *f, Jogo *j)
     f->versao = versao;
     if (f->erro != SAVE_SUCESSO)
         return f->erro;
-    if (versao != SAVE_SESSAO_VERSAO && versao != SAVE_SEM_BATALHA && versao != SAVE_SEM_USOS)
+    if (versao != SAVE_SESSAO_VERSAO && versao != SAVE_SEM_BATALHA && versao != SAVE_SEM_USOS &&
+        versao != SAVE_DESFAZER_ANTIGO)
         return SAVE_ERRO_VERSAO;
 
     sessao(f, j);

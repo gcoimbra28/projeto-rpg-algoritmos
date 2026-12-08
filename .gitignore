@@ -1,3 +1,4 @@
+# Compilacao
 /build/
 /rpg
 /rpg.exe
@@ -5,7 +6,18 @@
 *.d
 *.gcda
 *.gcno
+
+# Arquivos criados pelo jogo
 /savegame.dat*
 /opcoes.cfg
 /capturas/
-/web/index.*
+
+# So para desenvolvimento: ficam na maquina, nao vao para o repositorio
+/tests/
+/web/
+/.vscode/
+/.vercel/
+/PROGRESSO.md
+/docs/AUDITORIA.md
+/docs/ENTREGA.md
+/docs/TESTES.md

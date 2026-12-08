@@ -24,12 +24,10 @@ A interface permite consultar os eventos e desfazer antes de confirmar o resulta
 
 ## Desfazer
 
-A pilha de ações retém até três registros. Cada registro guarda deltas por alvo, unidade consumida, postura anterior e os IDs dos efeitos criados. As variações são compensadas sobre os valores atuais, limitadas ao HP e à mana máximos. Os pulsos de dano ou cura são somados ao registro da ação que originou o efeito. Ao desfazer, o motor remove somente o ID correspondente. Efeitos de derrotados aguardam na pilha enquanto o combatente estiver fora da fila.
-
-A morte causada por uma ação posterior independente é preservada. Quando a ação desfeita causou a morte do alvo, o motor reintroduz o combatente no fim da fila. Eventos executados, inclusive danos que dependeram de uma defesa, esquiva ou bônus anterior, mantêm os resultados registrados. O histórico marca a ação aliada e seus pulsos vinculados.
+O desfazer é uma pilha com até três estados da batalha. Antes de cada ação aliada, `jogo_agir` fotografa o que muda na luta: vida, mana, posturas e efeitos de todos, a fila, o número do turno e o item gasto. Se a ação for recusada, a fotografia é descartada. Ao desfazer, o estado do topo é restaurado por inteiro e a vez volta ao aliado que tinha agido. As ações inimigas posteriores também são revertidas. O histórico não é apagado: os acontecimentos aparecem como desfeitos.
 
 ## Persistência
 
-O formato (v4) começa com `RPGS` e uma versão inteira little-endian. Seguem campos por valor, textos com comprimento e CRC32. O leitor verifica contagens, valores, classes únicas, tipo do equipamento, limites de HP/MP e referências do histórico. A gravação usa temporário na mesma pasta e substituição atômica. A API original do formato v1 continua disponível para os contadores da campanha. O menu usa a versão 4 para restaurar a equipe inteira.
+O formato (v5) começa com `RPGS` e uma versão inteira little-endian. Seguem campos por valor, textos com comprimento e CRC32. O leitor verifica contagens, valores, classes únicas, tipo do equipamento, limites de HP/MP e referências do histórico. A gravação usa temporário na mesma pasta e substituição atômica. A API original do formato v1 continua disponível para os contadores da campanha. O menu usa a versão 5 para restaurar a equipe inteira.
 
-O formato também grava (desde a v3) a batalha em andamento: inimigos, fila, turno, efeitos e a pilha do desfazer. Assim, desfazer, salvar e carregar mantém tudo. A v4 acrescenta os usos do desfazer na fase. Arquivos v2 e v3 continuam sendo lidos.
+O formato também grava (desde a v3) a batalha em andamento: inimigos, fila, turno, efeitos e a pilha do desfazer. Assim, desfazer, salvar e carregar mantém tudo. A v4 acrescenta os usos do desfazer na fase. A v5 grava os estados completos do desfazer. Arquivos v2 a v4 continuam sendo lidos.

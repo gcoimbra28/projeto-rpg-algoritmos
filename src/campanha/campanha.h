@@ -1,4 +1,3 @@
-
 #ifndef CAMPANHA_H
 #define CAMPANHA_H
 
