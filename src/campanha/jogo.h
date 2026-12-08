@@ -28,7 +28,7 @@ typedef struct {
     Item recompensa;
     ResultadoCampanha resultado;
     int dificuldade;
-    int desfazer_usados;   /* na fase atual: vale mesmo tentando de novo ou carregando */
+    int desfazer_usados;   /* na campanha inteira: so uma campanha nova devolve os tres */
 } Jogo;
 
 void jogo_inicializar(Jogo *jogo);

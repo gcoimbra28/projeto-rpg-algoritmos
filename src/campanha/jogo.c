@@ -258,7 +258,6 @@ static void premiar(Jogo *jogo)
     log_registrar(&jogo->batalha.historico, jogo->batalha.turno_atual,
                   LOG_RECOMPENSA, NULL, NULL, "Pontos de atributo recebidos", 2, 0);
     equipe_limpar_combate(&jogo->equipe);
-    jogo->desfazer_usados = 0;
 }
 
 static void restaurar_derrota(Jogo *jogo)

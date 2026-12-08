@@ -1,13 +1,13 @@
-# Compila Só no Meu PC
+# RPG de Batalha por Turnos
 
-RPG de batalha por turnos em C11, feito pelo Grupo 3 da disciplina de Algoritmos (UniSantos). Você monta uma equipe de cinco heróis e atravessa quatro fases até a Fortaleza do Chefe. As estruturas de dados (**Fila**, **Lista** e **Pilha**) foram implementadas à mão.
+RPG medieval em C11, feito pelo Grupo 3 da disciplina de Algoritmos (UniSantos). Você monta uma equipe de cinco heróis e atravessa quatro fases até a Fortaleza do Chefe. As estruturas de dados (**Fila**, **Lista** e **Pilha**) foram implementadas à mão.
 
 - **Jogar no navegador:** https://compila-so-no-meu-pc.vercel.app
 - **Repositório:** https://github.com/gcoimbra28/projeto-rpg-algoritmos
 
 ![Menu principal](screenshots/menu.png)
 
-**Sumário:** [Biblioteca gráfica](#1-biblioteca-gráfica) · [Instalar e executar](#2-instalar-compilar-e-executar) · [Estruturas e Big-O](#3-estruturas-de-dados-e-complexidade-big-o) · [Exemplos de uso](#4-exemplos-de-uso) · [Capturas](#5-capturas-de-tela) · [Integrantes](#6-contribuição-dos-integrantes) · [Mais informações](#mais-informações)
+**Sumário:** [Biblioteca gráfica](#1-biblioteca-gráfica) · [Instalar e executar](#2-instalar-compilar-e-executar) · [Visual Studio Code](#visual-studio-code-passo-a-passo) · [Estruturas e Big-O](#3-estruturas-de-dados-e-complexidade-big-o) · [Exemplos de uso](#4-exemplos-de-uso) · [Capturas](#5-capturas-de-tela) · [Integrantes](#6-contribuição-dos-integrantes) · [Mais informações](#mais-informações)
 
 ## 1. Biblioteca gráfica
 
@@ -15,9 +15,18 @@ RPG de batalha por turnos em C11, feito pelo Grupo 3 da disciplina de Algoritmos
 
 ## 2. Instalar, compilar e executar
 
-Não precisa de Visual Studio nem de nenhum editor: basta um terminal.
+O projeto compila em qualquer computador que atenda aos requisitos abaixo. Nenhum caminho do código ou do Makefile depende de uma máquina específica.
 
-### Windows, passo a passo
+| Requisito | Detalhe |
+|---|---|
+| Sistema | Windows 10 ou 11 de 64 bits, ou Linux |
+| Compilador | GCC com suporte a C11, e GNU Make |
+| Biblioteca | Raylib 5.5 ou mais nova, com pkg-config |
+| Vídeo | Placa ou driver com OpenGL 3.3 |
+
+Há dois caminhos no Windows: [só com o terminal](#windows-só-com-o-terminal), sem precisar de Visual Studio nem de editor, ou pelo [Visual Studio Code](#visual-studio-code-passo-a-passo).
+
+### Windows, só com o terminal
 
 **1. Instale o MSYS2**, que traz o compilador GCC. Baixe em https://www.msys2.org ou rode no PowerShell:
 
@@ -54,6 +63,62 @@ make
 | `make: command not found` | O terminal aberto não é o **UCRT64**, ou faltou o passo 3. |
 | `raylib.h: No such file` | Repita o passo 3 no terminal UCRT64. |
 | Falta uma DLL ao clicar no `rpg.exe` | Abra o jogo pelo terminal UCRT64, com `./rpg.exe`. |
+
+### Visual Studio Code, passo a passo
+
+**1. Instale o VS Code e o MSYS2.** Baixe em https://code.visualstudio.com e https://www.msys2.org, ou rode no PowerShell, um comando por vez:
+
+```powershell
+winget install Microsoft.VisualStudioCode
+```
+
+```powershell
+winget install MSYS2.MSYS2
+```
+
+Mantenha a pasta padrão do MSYS2, `C:/msys64`. Se mudar, ajuste o caminho nos passos 4 e 7.
+
+**2. Instale o compilador e a Raylib.** Abra **MSYS2 UCRT64** pelo menu Iniciar e rode o comando abaixo. O pacote já deixa a Raylib configurada: o Makefile a encontra pelo `pkgconf`.
+
+```sh
+pacman -S --needed git make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-raylib
+```
+
+**3. Baixe e abra o projeto.** Baixe pelo botão **Code → Download ZIP** do GitHub e extraia, ou use `git clone`. No VS Code, vá em **Arquivo → Abrir Pasta** e escolha a pasta que contém o arquivo `Makefile`. Se aparecer a pergunta, marque que confia nos autores. No painel **Extensões** (`Ctrl+Shift+X`), instale **C/C++**, da Microsoft.
+
+**4. Configure o terminal de compilação.** Tecle `Ctrl+Shift+P`, escolha **Preferences: Open User Settings (JSON)** e inclua o trecho abaixo dentro das chaves `{ }` do arquivo. Se já houver outras opções, separe com vírgula. Salve.
+
+```json
+"terminal.integrated.profiles.windows": {
+    "MSYS2 UCRT64": {
+        "path": "C:/msys64/usr/bin/bash.exe",
+        "args": ["--login", "-i"],
+        "env": { "MSYSTEM": "UCRT64", "CHERE_INVOKING": "1" }
+    }
+}
+```
+
+**5. Abra o terminal.** Em **Terminal → Novo Terminal**, clique na seta ao lado do `+` e escolha **MSYS2 UCRT64**. Confira as ferramentas:
+
+```sh
+gcc --version && make --version && pkgconf --modversion raylib
+```
+
+Devem aparecer três versões. Se alguma faltar, repita o passo 2.
+
+**6. Compile e jogue:**
+
+```sh
+make
+```
+
+```sh
+./rpg.exe
+```
+
+Depois de mudar o código, rode `make` de novo. Para recompilar do zero, `make clean` e `make`.
+
+**7. Opcional: tirar os sublinhados vermelhos do editor.** Tecle `Ctrl+Shift+P`, abra **C/C++: Edit Configurations (UI)**, coloque `C:/msys64/ucrt64/bin/gcc.exe` em **Compiler path** e acrescente `${workspaceFolder}/src` em **Include path**. Isso não muda a compilação.
 
 ### Linux
 
@@ -198,7 +263,7 @@ O inventário é compartilhado. Poções recuperam HP e MP durante o turno. Arma
 
 ## Desfazer, histórico e save
 
-- **Desfazer** volta no tempo até a última ação de um aliado, inclusive o que os inimigos fizeram depois. São **3 usos por fase**. Os usos ficam no save e não voltam ao perder uma tentativa. Só são renovados ao vencer a fase, ao recomeçar a campanha depois de três derrotas ou em uma nova aventura.
+- **Desfazer** volta no tempo até a última ação de um aliado, inclusive o que os inimigos fizeram depois. São **3 usos na campanha inteira**, somando as quatro fases. Os usos ficam no save e não voltam ao avançar de fase, perder uma tentativa, carregar ou ir ao menu. Só uma campanha nova, começada do zero, devolve os três: em **Nova aventura** ou quando três derrotas reiniciam tudo.
 - **Histórico** lista os acontecimentos, marca os desfeitos e permite assistir ao replay. No menu, mostra a partida salva.
 - **Save** (`savegame.dat`, na pasta do jogo) funciona no acampamento e no meio da batalha. Guarda a equipe, o inventário, a fila, os efeitos, o histórico e a pilha do desfazer, com verificação contra arquivo corrompido.
 

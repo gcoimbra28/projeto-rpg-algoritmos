@@ -25,7 +25,7 @@ enum {
     LARGURA = 1280, ALTURA = 800, ITENS_POR_PAGINA = 6, EVENTOS_POR_PAGINA = 9,
     MAX_COMBATENTES = MAX_EQUIPE + MAX_INIMIGOS + 1, MAX_FLUTUANTES = 32
 };
-#define NOME_JOGO "Compila Só no Meu PC"
+#define NOME_JOGO "RPG de Batalha por Turnos"
 #define OPCOES_ARQUIVO "opcoes.cfg"
 #define QUADRO 2.0f            /* tamanho de um quadro do mapa no mundo 3D */
 #define ALTURA_HEROI 2.4f
@@ -407,12 +407,12 @@ static void menu(Interface *ui)
 
     DrawRectangleGradientH(0, 0, 860, ALTURA, (Color){11, 13, 24, 245}, (Color){11, 13, 24, 0});
     DrawRectangleGradientV(0, ALTURA - 180, LARGURA, 180, (Color){11, 13, 24, 0}, (Color){11, 13, 24, 230});
-    txt("COMPILA SÓ", 70, 74, 70, claro);
-    txt("NO MEU PC", 70, 144, 70, dourado);
+    txt("RPG DE BATALHA", 70, 84, 58, claro);
+    txt("POR TURNOS", 70, 148, 58, dourado);
     float w = 130 + sinf(ui->tempo * 2) * 30;
     DrawRectangleRounded((Rectangle){74, 226, w, 5}, 1, 6, ciano);
     DrawRectangleRounded((Rectangle){74 + w + 8, 226, 44, 5}, 1, 6, dourado);
-    txt("RPG de batalha por turnos · Grupo 3", 74, 244, 20, suave);
+    txt("Grupo 3 · Algoritmos · UniSantos", 74, 244, 20, suave);
 
     const char *nomes[] = {
         "Nova aventura", "Continuar", "Carregar jogo", "Histórico", "Configurações", "Sair"
@@ -1303,7 +1303,7 @@ static void painel_acoes(Interface *ui)
     botao(ui, caixa(722, 624, 150, 48), "Itens", ativo, 0, ABRIR_INVENTARIO);
     botao(ui, caixa(408, 679, 228, 46), "Defender", ativo, 0, DEFENDER);
     botao(ui, caixa(644, 679, 228, 46), "Esquivar", ativo, 0, ESQUIVAR);
-    botao(ui, caixa(408, 732, 464, 46), TextFormat("Desfazer última ação (%d)", restantes),
+    botao(ui, caixa(408, 732, 464, 46), TextFormat("Desfazer última ação (%d na campanha)", restantes),
           desfazer_acoes_pode_usar(b->acoes_desfazer), 0, DESFAZER);
 }
 
