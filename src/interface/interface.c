@@ -27,12 +27,14 @@ enum {
 };
 #define NOME_JOGO "RPG de Batalha por Turnos"
 #define OPCOES_ARQUIVO "opcoes.cfg"
+#define TRAVA 0.5f              /* segundos, o tempo de um duplo clique */
 #define QUADRO 2.0f            /* tamanho de um quadro do mapa no mundo 3D */
 #define ALTURA_HEROI 2.4f
 
 typedef enum {
     MENU, CONFIRMAR_NOVA, SELECAO, ACAMPAMENTO, MAPA, BATALHA, HABILIDADES, INVENTARIO,
-    EVOLUCAO, RESULTADO, SALVAMENTO, CARREGAMENTO, HISTORICO, REPLAY, CONFIGURACOES
+    EVOLUCAO, RESULTADO, SALVAMENTO, CARREGAMENTO, HISTORICO, REPLAY, CONFIGURACOES,
+    CONFIRMAR_CARREGAR, CONFIRMAR_SAIR
 } Tela;
 
 typedef enum { LIVRE, ATAQUE, HABILIDADE } SelecaoAlvo;
@@ -44,6 +46,7 @@ typedef enum {
     ESQUIVAR, ABRIR_HABILIDADES, DESFAZER, ENCERRAR_FASE, PROSSEGUIR, REPRODUZIR,
     PAUSA, ANTERIOR, PROXIMO, REINICIAR_REPLAY, PAGINA_ANTERIOR, PAGINA_PROXIMA,
     TELA_CHEIA, TROCAR_VELOCIDADE, ABRIR_MAPA, VOLUME_MUSICA, VOLUME_EFEITOS, TROCAR_VISUAL,
+    CONFIRMA_CARREGAR, CONFIRMA_SAIR,
     CLASSE_0 = 100, MEMBRO_0 = 110, ALVO_0 = 120, HABILIDADE_0 = 140, ITEM_0 = 150,
     ATRIBUTO_0 = 170, DESBLOQUEIO_0 = 180, DIFICULDADE_0 = 190
 } Comando;
@@ -71,12 +74,15 @@ typedef struct {
     Tela tela;
     Tela origem;
     Tela origem_historico;
+    Tela origem_sair;
+    int pendente;              /* há progresso que ainda não foi salvo */
     int classe;
     int membro;
     int pagina;
     int foco;
     int foco_visivel;
     int botoes;
+    unsigned long long botoes_ativos;   /* um bit por botão: o foco pula os inativos */
     int comando;
     int tecla_ativar;
     int clique;
@@ -89,6 +95,8 @@ typedef struct {
     float relogio;
     float tempo;
     float transicao;
+    float trava;               /* depois de trocar de tela ou painel, contém o duplo clique */
+    Vector2 ultimo_clique;
     char mensagem[160];
 
     RenderTexture2D alvo;      /* textura onde a tela é desenhada */
@@ -242,12 +250,15 @@ static void rodape(const Interface *ui)
 static int interacao(Interface *ui, Rectangle r, int ativo, int comando, int *focado)
 {
     int mouse = CheckCollisionPointRec(ui->mouse, r);
-    *focado = 0;
+    /* inativos também contam: o foco não muda de botão quando outro se desativa */
+    int indice = ui->botoes++;
+    int foco = ui->foco == indice;
+    *focado = foco && ui->foco_visivel;
     if (!ativo)
         return mouse;
 
-    int foco = ui->foco == ui->botoes++;
-    *focado = foco && ui->foco_visivel;
+    if (indice < 64)
+        ui->botoes_ativos |= 1ULL << indice;
     if ((mouse && ui->clique) || (foco && ui->tecla_ativar))
         ui->comando = comando;
     return mouse;
@@ -265,7 +276,7 @@ static void botao(Interface *ui, Rectangle r, const char *texto, int ativo, int 
         base = (Color){255, 216, 132, 255};
     DrawRectangleRounded(r, canto(r, 10), 8, base);
     DrawRectangleRounded((Rectangle){r.x + 3, r.y + 3, r.width - 6, r.height * 0.42f}, 0.5f, 8, (Color){255, 255, 255, (unsigned char)(ativo ? 22 : 6)});
-    borda(r, foco ? 2.5f : 1.4f, !ativo ? (Color){48, 52, 70, 255} : (foco || sobre ? ciano : contorno));
+    borda(r, foco ? 2.5f : 1.4f, foco || sobre ? ciano : (ativo ? contorno : (Color){48, 52, 70, 255}));
     int tamanho = r.height < 40 ? 16 : 18;
     while (tamanho > 13 && medir(texto, tamanho) > (int)r.width - 14)
         --tamanho;
@@ -1838,10 +1849,21 @@ static void configuracoes(Interface *ui)
     botao(ui, caixa(40, 694, 180, 50), "Voltar", 1, 0, VOLTAR);
 }
 
+static void confirmacao(Interface *ui, const char *pergunta, const char *aviso, const char *aceitar, int comando)
+{
+    fundo_animado(ui);
+    quadro(caixa(290, 250, 700, 260), painel);
+    txt_centro(pergunta, caixa(290, 280, 700, 40), 34, claro);
+    txt_centro(aviso, caixa(290, 336, 700, 30), 20, suave);
+    botao(ui, caixa(330, 416, 290, 58), "Voltar", 1, 0, VOLTAR);
+    botao(ui, caixa(660, 416, 290, 58), aceitar, 1, 1, comando);
+}
+
 static void desenhar(Interface *ui)
 {
     ClearBackground(fundo);
     ui->botoes = 0;
+    ui->botoes_ativos = 0;
     switch (ui->tela)
     {
     case MENU: menu(ui); break;
@@ -1859,12 +1881,16 @@ static void desenhar(Interface *ui)
     case REPLAY: tela_replay(ui); break;
     case CONFIGURACOES: configuracoes(ui); break;
     case CONFIRMAR_NOVA:
-        fundo_animado(ui);
-        quadro(caixa(290, 250, 700, 260), painel);
-        txt_centro("Começar outra aventura?", caixa(290, 280, 700, 40), 34, claro);
-        txt_centro("A aventura em andamento será encerrada.", caixa(290, 336, 700, 30), 20, suave);
-        botao(ui, caixa(330, 416, 290, 58), "Voltar", 1, 0, VOLTAR);
-        botao(ui, caixa(660, 416, 290, 58), "Criar nova equipe", 1, 1, CONFIRMA_NOVA);
+        confirmacao(ui, "Começar outra aventura?", "A aventura em andamento será encerrada.",
+                    "Criar nova equipe", CONFIRMA_NOVA);
+        break;
+    case CONFIRMAR_CARREGAR:
+        confirmacao(ui, "Carregar o jogo salvo?", "O que não foi salvo será perdido.",
+                    "Carregar mesmo assim", CONFIRMA_CARREGAR);
+        break;
+    case CONFIRMAR_SAIR:
+        confirmacao(ui, "Sair sem salvar?", "O que não foi salvo será perdido.",
+                    "Sair mesmo assim", CONFIRMA_SAIR);
         break;
     }
     rodape(ui);
@@ -1908,6 +1934,8 @@ static void voltar(Interface *ui)
             abrir(ui, MENU);
         break;
     case RESULTADO: abrir(ui, ACAMPAMENTO); break;
+    case CONFIRMAR_CARREGAR: abrir(ui, CARREGAMENTO); break;
+    case CONFIRMAR_SAIR: abrir(ui, ui->origem_sair); break;
     default: abrir(ui, MENU); break;
     }
 }
@@ -1919,6 +1947,7 @@ static int resolver_acao(Interface *ui, AcaoJogo acao, Combatente *alvo, const c
         mensagem(ui, "Ação indisponível para esse alvo ou recurso.");
         return 0;
     }
+    ui->pendente = 1;
     ui->selecao = LIVRE;
     ui->inspecionado = alvo != NULL ? alvo->id : 0;
     ui->relogio = 0.0f;
@@ -1932,7 +1961,7 @@ static void comandos_de_lista(Interface *ui, int comando)
 {
     Jogo *j = &ui->jogo;
     if (comando >= DIFICULDADE_0 && comando < DIFICULDADE_0 + DIF_TOTAL)
-        jogo_definir_dificuldade(j, comando - DIFICULDADE_0);
+        ui->pendente |= jogo_definir_dificuldade(j, comando - DIFICULDADE_0);
     else if (comando >= CLASSE_0 && comando <= CLASSE_0 + CLASSE_ASSASSINO)
     {
         /* um clique mostra o personagem e já coloca ou tira da equipe */
@@ -1982,6 +2011,7 @@ static void comandos_de_lista(Interface *ui, int comando)
         else
         {
             Item item = no->item;
+            ui->pendente = 1;
             if (jogo_usar_item(j, ui->membro, item.nome))
                 mensagem(ui, TextFormat("%s usou %s.", j->equipe.membros[ui->membro].nome, acentuar(item.nome)));
             else if (jogo_equipar(j, ui->membro, item.nome))
@@ -1995,13 +2025,25 @@ static void comandos_de_lista(Interface *ui, int comando)
     else if (comando >= ATRIBUTO_0 && comando <= ATRIBUTO_0 + ATRIB_SORTE)
     {
         if (jogo_distribuir_ponto(j, ui->membro, (TipoAtributo)(comando - ATRIBUTO_0)))
+        {
+            ui->pendente = 1;
             mensagem(ui, "Ponto de atributo distribuído.");
+        }
     }
     else if (comando >= DESBLOQUEIO_0 && comando < DESBLOQUEIO_0 + MAX_HABILIDADES)
     {
         if (jogo_desbloquear(j, ui->membro, comando - DESBLOQUEIO_0))
+        {
+            ui->pendente = 1;
             mensagem(ui, "Habilidade desbloqueada.");
+        }
     }
+}
+
+/* Carregar ou sair agora perderia alguma coisa? */
+static int progresso_em_risco(const Interface *ui)
+{
+    return ui->pendente && ui->jogo.equipe.quantidade > 0;
 }
 
 static void executar(Interface *ui, int comando)
@@ -2038,20 +2080,31 @@ static void executar(Interface *ui, int comando)
         abrir(ui, SALVAMENTO);
         break;
     case CARREGAR:
+    case CONFIRMA_CARREGAR:
     {
+        if (comando == CARREGAR && progresso_em_risco(ui))
+        {
+            abrir(ui, CONFIRMAR_CARREGAR);
+            break;
+        }
         ResultadoSave res = save_sessao_carregar(j, SAVE_ARQUIVO);
         if (res == SAVE_SUCESSO)
         {
+            ui->pendente = 0;
             ui->selecao = LIVRE;
             preparar_animacoes(ui);
             abrir(ui, j->em_batalha ? BATALHA : ACAMPAMENTO);
         }
+        else if (comando == CONFIRMA_CARREGAR)
+            abrir(ui, CARREGAMENTO);
         mensagem(ui, res == SAVE_SUCESSO ? "Campanha carregada." : save_mensagem(res));
         break;
     }
     case SALVAR:
     {
         ResultadoSave res = save_sessao_gravar(j, SAVE_ARQUIVO);
+        if (res == SAVE_SUCESSO)
+            ui->pendente = 0;
         mensagem(ui, res == SAVE_SUCESSO ? "Campanha salva." : save_mensagem(res));
         break;
     }
@@ -2062,7 +2115,10 @@ static void executar(Interface *ui, int comando)
         {
             ResultadoSave res = save_sessao_carregar(j, SAVE_ARQUIVO);
             if (res == SAVE_SUCESSO)
+            {
+                ui->pendente = 0;
                 preparar_animacoes(ui);
+            }
             else
                 mensagem(ui, save_mensagem(res));
         }
@@ -2089,10 +2145,20 @@ static void executar(Interface *ui, int comando)
         break;
     case PAGINA_ANTERIOR: if (ui->pagina > 0) --ui->pagina; break;
     case PAGINA_PROXIMA: ++ui->pagina; break;
-    case SAIR: ui->encerrou = 1; break;
+    case SAIR:
+        if (!progresso_em_risco(ui))
+            ui->encerrou = 1;
+        else if (ui->tela != CONFIRMAR_SAIR)
+        {
+            ui->origem_sair = ui->tela;
+            abrir(ui, CONFIRMAR_SAIR);
+        }
+        break;
+    case CONFIRMA_SAIR: ui->encerrou = 1; break;
     case TROCAR_CLASSE:
     {
         ClassePersonagem classe = (ClassePersonagem)ui->classe;
+        ui->pendente = 1;
         if (escolhido(&j->equipe, classe))
             jogo_retirar_classe(j, classe);
         else
@@ -2106,6 +2172,7 @@ static void executar(Interface *ui, int comando)
     case INICIAR_FASE:
         if (jogo_iniciar_batalha(j))
         {
+            ui->pendente = 1;
             ui->selecao = LIVRE;
             ui->inspecionado = 0;
             preparar_animacoes(ui);
@@ -2138,6 +2205,11 @@ static void executar(Interface *ui, int comando)
     case DESFAZER:
         if (jogo_desfazer(j))
         {
+            ui->pendente = 1;
+            save_sessao_registrar_desfazer(j, SAVE_ARQUIVO);
+#ifdef PLATFORM_WEB
+            EM_ASM( FS.syncfs(false, function(e){}); );
+#endif
             ui->selecao = LIVRE;
             ui->relogio = 0.0f;
             preparar_animacoes(ui);
@@ -2149,6 +2221,7 @@ static void executar(Interface *ui, int comando)
     case ENCERRAR_FASE:
         if (jogo_concluir_batalha(j))
         {
+            ui->pendente = 1;
             int venceu = j->resultado == CAMPANHA_AVANCOU || j->resultado == CAMPANHA_CONCLUIDA;
             som_musica(MUS_NENHUMA);
             som_tocar(venceu ? SOM_VITORIA : SOM_DERROTA);
@@ -2180,10 +2253,15 @@ static void atalhos(Interface *ui)
         int depois = !antes && (IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_RIGHT));
         if ((antes || depois) && !ui->foco_visivel)
             ui->foco_visivel = 1;
-        else if (antes)
-            ui->foco = (ui->foco + ui->botoes - 1) % ui->botoes;
-        else if (depois)
-            ui->foco = (ui->foco + 1) % ui->botoes;
+        else if (antes || depois)
+        {
+            int passo = antes ? ui->botoes - 1 : 1;
+            int novo = ui->foco;
+            do
+                novo = (novo + passo) % ui->botoes;
+            while (novo != ui->foco && novo < 64 && !(ui->botoes_ativos >> novo & 1) && ui->foco < ui->botoes);
+            ui->foco = novo;
+        }
         if (ui->foco >= ui->botoes)
             ui->foco = 0;
     }
@@ -2217,6 +2295,7 @@ static void atualizar(Interface *ui, float dt)
         atualizar_animacoes(ui, ui->rapido ? dt * 2 : dt);
     if (ui->tela == BATALHA && cena_projeteis() == 0 && ui->relogio >= (ui->rapido ? 0.3f : 0.85f))
     {
+        ui->pendente |= ui->jogo.em_batalha && !ui->jogo.turno_aliado;
         jogo_avancar_turno(&ui->jogo);
         ui->relogio = 0.0f;
     }
@@ -2315,6 +2394,43 @@ static void graficos_finalizar(void)
 static Interface principal;
 static RenderTexture2D tela_principal;
 
+/* Depois de trocar de tela ou painel, o segundo clique no mesmo lugar (ou Enter) não vale. */
+static void conter_duplo_clique(Interface *ui, float dt)
+{
+    ui->trava -= dt < 0.1f ? dt : 0.1f;   /* um quadro lento não solta a trava */
+    if (ui->trava > TRAVA / 2)
+        ui->tecla_ativar = 0;
+    if (!ui->clique)
+        return;
+    float dx = ui->mouse.x - ui->ultimo_clique.x, dy = ui->mouse.y - ui->ultimo_clique.y;
+    if (ui->trava > 0 && dx * dx + dy * dy < 24 * 24)
+    {
+        ui->clique = 0;
+        ui->trava = TRAVA;
+    }
+    else
+        ui->ultimo_clique = ui->mouse;
+}
+
+/* Um quadro com a entrada já lida em mouse, clique e tecla_ativar. */
+static void processar_quadro(Interface *ui, RenderTexture2D tela, Rectangle destino, float dt)
+{
+    Tela tela_antes = ui->tela;
+    SelecaoAlvo selecao_antes = ui->selecao;
+    conter_duplo_clique(ui, dt);
+    ui->comando = NADA;
+    atalhos(ui);
+    atualizar(ui, dt);
+    renderizar(ui, tela, destino);
+    if (ui->comando != NADA)
+        som_tocar(SOM_CLIQUE);
+    executar(ui, ui->comando);
+    if (ui->selecao != selecao_antes)
+        ui->foco = 0;
+    if (ui->selecao != selecao_antes || ui->tela != tela_antes)
+        ui->trava = TRAVA;
+}
+
 static void quadro_do_jogo(void)
 {
     Interface *ui = &principal;
@@ -2344,16 +2460,9 @@ static void quadro_do_jogo(void)
 #endif
     ui->mouse = (Vector2){(mouse.x - destino.x) / escala, (mouse.y - destino.y) / escala};
     ui->tecla_ativar = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
-    ui->comando = NADA;
-    atalhos(ui);
-    atualizar(ui, GetFrameTime());
+    processar_quadro(ui, tela_principal, destino, GetFrameTime());
     atualizar_musica(ui);
     som_atualizar(GetFrameTime());
-
-    renderizar(ui, tela_principal, destino);
-    if (ui->comando != NADA)
-        som_tocar(SOM_CLIQUE);
-    executar(ui, ui->comando);
 }
 
 int interface_executar(void)
@@ -2393,8 +2502,13 @@ int interface_executar(void)
     emscripten_set_main_loop(quadro_do_jogo, 0, 1);
 #else
     SetTargetFPS(60);
-    while (!ui->encerrou && !WindowShouldClose())
-        quadro_do_jogo();
+    while (!ui->encerrou)
+    {
+        if (WindowShouldClose())   /* o X da janela: pergunta antes, como o botão Sair */
+            executar(ui, SAIR);
+        if (!ui->encerrou)
+            quadro_do_jogo();
+    }
 
     opcoes_gravar(ui);
     som_finalizar();

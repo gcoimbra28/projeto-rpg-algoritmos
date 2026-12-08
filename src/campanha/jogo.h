@@ -28,6 +28,7 @@ typedef struct {
     Item recompensa;
     ResultadoCampanha resultado;
     int dificuldade;
+    int id_campanha;       /* identifica a campanha no registro de usos do desfazer */
     int desfazer_usados;   /* na campanha inteira: so uma campanha nova devolve os tres */
 } Jogo;
 

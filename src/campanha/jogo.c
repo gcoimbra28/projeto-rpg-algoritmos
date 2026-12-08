@@ -2,11 +2,24 @@
 #include "../historico/desfazer.h"
 #include "../inimigos/inimigo.h"
 
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <time.h>
+
+/* Nao usa rand(): criar uma campanha nao pode mudar os sorteios do jogo. */
+static int novo_id(void)
+{
+    static uint32_t criadas;
+    uint32_t id = (uint32_t)time(NULL) * UINT32_C(2654435761) ^ (uint32_t)clock() * UINT32_C(40503);
+    id = (id + ++criadas) & INT_MAX;
+    return id == 0 ? 1 : (int)id;
+}
 
 void jogo_inicializar(Jogo *jogo)
 {
     *jogo = (Jogo){0};
+    jogo->id_campanha = novo_id();
     jogo->dificuldade = DIF_PADRAO;
     campanha_inicializar(&jogo->campanha);
     equipe_inicializar(&jogo->equipe);
@@ -282,6 +295,7 @@ static void reiniciar_equipe(Jogo *jogo)
     }
     jogo->equipe.pontos_atributo = 0;
     jogo->desfazer_usados = 0;
+    jogo->id_campanha = novo_id();
     lista_liberar(&jogo->inventario);
     provisoes(jogo);
 }

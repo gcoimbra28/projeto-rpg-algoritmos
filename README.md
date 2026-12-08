@@ -136,26 +136,24 @@ Instale GCC, Make, pkg-config e a [Raylib](https://github.com/raysan5/raylib/wik
 
 | Estrutura | Onde é usada | Código |
 |---|---|---|
-| **Fila** encadeada (FIFO) | Ordem dos turnos: quem age sai da frente e volta para o fim. | `src/estruturas/fila.c` |
+| **Fila** encadeada (FIFO) | Ordem dos turnos: montada pela iniciativa; depois, quem age sai da frente e volta para o fim. | `src/estruturas/fila.c` |
 | **Lista** encadeada ordenada | Inventário, em ordem alfabética. | `src/estruturas/lista.c` |
-| **Pilha** encadeada (LIFO) | Efeitos de cada combatente (veneno, queimadura, regeneração...). | `src/estruturas/pilha.c` |
-| **Pilha** de estados (LIFO) | Desfazer: guarda os 3 últimos estados da batalha. | `src/historico/desfazer.c` |
+| **Pilha** encadeada | Efeitos de cada combatente (veneno, queimadura, regeneração...): entram pelo topo e a pilha é percorrida para aplicá-los e reduzir a duração. | `src/estruturas/pilha.c` |
+| **Pilha** de estados (LIFO) | Desfazer: guarda os 3 últimos estados da batalha; o último guardado é o primeiro restaurado. | `src/historico/desfazer.c` |
 
 Sendo `n` o número de elementos, no pior caso:
 
 | Estrutura | Operação | Função | Tempo |
 |---|---|---|---|
-| Fila | Enfileirar no fim | `fila_enfileirar` | O(1) |
-| Fila | Desenfileirar da frente | `fila_desenfileirar` | O(1) |
-| Fila | Consultar a frente | `fila_frente` | O(1) |
+| Fila | Retirar da frente quem vai agir | `fila_retirar_no` | O(1) |
+| Fila | Devolver ao fim quem agiu | `fila_anexar_no` | O(1) |
+| Fila | Remontar a fila ao desfazer ou carregar | `fila_enfileirar` (uma por combatente) | O(n) |
 | Fila | Inserir pela iniciativa | `fila_inserir_iniciativa` | O(n) |
 | Fila | Remover um combatente derrotado | `fila_remover` | O(n) |
 | Lista | Inserir em ordem | `lista_inserir` | O(n) |
 | Lista | Buscar pelo nome | `lista_buscar` | O(n) |
 | Lista | Remover ou consumir | `lista_remover`, `lista_consumir` | O(n) |
 | Pilha | Empilhar | `pilha_push` | O(1) |
-| Pilha | Desempilhar | `pilha_pop` | O(1) |
-| Pilha | Consultar o topo | `pilha_topo` | O(1) |
 | Pilha | Achar o efeito mais forte ou reduzir durações | `pilha_efeito_mais_forte`, `pilha_atualizar` | O(n) |
 | Desfazer | Guardar um estado | `desfazer_capturar` | O(c + e) |
 | Desfazer | Restaurar um estado | `desfazer_acoes_aplicar` | O(c + e + h + n) |
@@ -265,7 +263,7 @@ O inventário é compartilhado. Poções recuperam HP e MP durante o turno. Arma
 
 - **Desfazer** volta no tempo até a última ação de um aliado, inclusive o que os inimigos fizeram depois. São **3 usos na campanha inteira**, somando as quatro fases. Os usos ficam no save e não voltam ao avançar de fase, perder uma tentativa, carregar ou ir ao menu. Só uma campanha nova, começada do zero, devolve os três: em **Nova aventura** ou quando três derrotas reiniciam tudo.
 - **Histórico** lista os acontecimentos, marca os desfeitos e permite assistir ao replay. No menu, mostra a partida salva.
-- **Save** (`savegame.dat`, na pasta do jogo) funciona no acampamento e no meio da batalha. Guarda a equipe, o inventário, a fila, os efeitos, o histórico e a pilha do desfazer, com verificação contra arquivo corrompido.
+- **Save** (`savegame.dat`, na pasta do jogo) funciona no acampamento e no meio da batalha. Guarda a equipe, o inventário, a fila, os efeitos, o histórico e a pilha do desfazer (os usos do desfazer ficam também em `savegame.dat.usos`, para carregar não os devolver), com verificação contra arquivo corrompido.
 
 ## Organização do código
 

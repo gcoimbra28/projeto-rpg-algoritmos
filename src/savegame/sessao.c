@@ -14,7 +14,7 @@
 #include <windows.h>
 #endif
 
-enum { SAVE_SEM_BATALHA = 2, SAVE_SEM_USOS = 3, SAVE_DESFAZER_ANTIGO = 4, LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
+enum { SAVE_SEM_BATALHA = 2, SAVE_SEM_USOS = 3, SAVE_DESFAZER_ANTIGO = 4, SAVE_SEM_ID = 5, LIMITE_ATRIBUTO = 100000, LIMITE_INVENTARIO = 256, LIMITE_HISTORICO = 100000 };
 
 typedef struct {
     FILE *arquivo;
@@ -461,6 +461,8 @@ static void batalha(Fluxo *f, Jogo *j)
     inteiro(f, &j->dificuldade, 0, DIF_TOTAL - 1);
     if (f->versao > SAVE_SEM_USOS)
         inteiro(f, &j->desfazer_usados, 0, MAX_DESFAZER);
+    if (f->versao > SAVE_SEM_ID)
+        inteiro(f, &j->id_campanha, 1, INT_MAX);
     int ativa = f->leitura ? 0 : j->em_batalha;
     inteiro(f, &ativa, 0, 1);
     if (f->erro != SAVE_SUCESSO || !ativa)
@@ -598,7 +600,7 @@ static ResultadoSave processar(Fluxo *f, Jogo *j)
     if (f->erro != SAVE_SUCESSO)
         return f->erro;
     if (versao != SAVE_SESSAO_VERSAO && versao != SAVE_SEM_BATALHA && versao != SAVE_SEM_USOS &&
-        versao != SAVE_DESFAZER_ANTIGO)
+        versao != SAVE_DESFAZER_ANTIGO && versao != SAVE_SEM_ID)
         return SAVE_ERRO_VERSAO;
 
     sessao(f, j);
@@ -636,6 +638,44 @@ static int publicar_arquivo(const char *temporario, const char *destino)
 #else
     return rename(temporario, destino) == 0;
 #endif
+}
+
+static FILE *abrir_usos(const char *caminho, const char *modo)
+{
+    char usos[1024];
+    int tamanho = snprintf(usos, sizeof(usos), "%s.usos", caminho);
+    return tamanho > 0 && (size_t)tamanho < sizeof(usos) ? fopen(usos, modo) : NULL;
+}
+
+/* Uma linha por uso: as outras campanhas continuam registradas. */
+void save_sessao_registrar_desfazer(const Jogo *jogo, const char *caminho)
+{
+    if (jogo == NULL || caminho == NULL)
+        return;
+    FILE *arquivo = abrir_usos(caminho, "a");
+    if (arquivo == NULL)
+        return;
+    fprintf(arquivo, "%d %d\n", jogo->id_campanha, jogo->desfazer_usados);
+    fclose(arquivo);
+}
+
+static void aplicar_usos(Jogo *jogo, int minimo, const char *caminho)
+{
+    int usos = minimo > jogo->desfazer_usados ? minimo : jogo->desfazer_usados;
+    FILE *arquivo = abrir_usos(caminho, "r");
+    char linha[64];
+    while (arquivo != NULL && fgets(linha, sizeof(linha), arquivo) != NULL)
+    {
+        int id, lido;
+        if (sscanf(linha, "%d %d", &id, &lido) == 2 && id == jogo->id_campanha &&
+            lido > usos && lido <= MAX_DESFAZER)
+            usos = lido;
+    }
+    if (arquivo != NULL)
+        fclose(arquivo);
+    jogo->desfazer_usados = usos;
+    if (jogo->em_batalha)
+        jogo->batalha.acoes_desfazer->usos = usos;
 }
 
 ResultadoSave save_sessao_gravar(const Jogo *jogo, const char *caminho)
@@ -688,8 +728,13 @@ ResultadoSave save_sessao_carregar(Jogo *jogo, const char *caminho)
         resultado = SAVE_ERRO_LEITURA;
     if (resultado == SAVE_SUCESSO)
     {
+        /* Saves antigos nao tem id: o conteudo do arquivo serve de identificacao. */
+        if (fluxo.versao <= SAVE_SEM_ID)
+            copia.id_campanha = (int)(fluxo.crc & INT_MAX) | 1;
+        int usados = jogo->id_campanha == copia.id_campanha ? jogo->desfazer_usados : 0;
         jogo_liberar(jogo);
         transferir(jogo, &copia);
+        aplicar_usos(jogo, usados, caminho);
     }
     else
         jogo_liberar(&copia);
