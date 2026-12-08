@@ -87,6 +87,28 @@ int pilha_push(PilhaEfeitos *pilha, const Efeito *efeito)
     return 1;
 }
 
+// Insere no fundo da pilha um efeito vindo do save, sem trocar o identificador
+int pilha_restaurar(PilhaEfeitos *pilha, const Efeito *efeito)
+{
+    if (pilha == NULL || efeito == NULL || efeito->id == 0)
+        return 0;
+
+    Efeito *novo = malloc(sizeof(Efeito));
+    if (novo == NULL)
+        return 0;
+    *novo = *efeito;
+    novo->prox = NULL;
+
+    Efeito **fim = &pilha->topo;
+    while (*fim != NULL)
+        fim = &(*fim)->prox;
+    *fim = novo;
+
+    if (proximo_id_efeito <= novo->id)
+        proximo_id_efeito = novo->id + 1;
+    return 1;
+}
+
 // Remove o efeito que esta no topo
 int pilha_pop(PilhaEfeitos *pilha, Efeito *efeito)
 {

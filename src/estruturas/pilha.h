@@ -29,6 +29,8 @@ typedef struct {
 /* Operacoes basicas da pilha */
 void pilha_inicializar(PilhaEfeitos *pilha);
 int pilha_push(PilhaEfeitos *pilha, const Efeito *efeito);
+/* Recoloca, no fundo, um efeito salvo em arquivo: conserva o id original. */
+int pilha_restaurar(PilhaEfeitos *pilha, const Efeito *efeito);
 int pilha_pop(PilhaEfeitos *pilha, Efeito *efeito);
 Efeito *pilha_topo(PilhaEfeitos *pilha);
 

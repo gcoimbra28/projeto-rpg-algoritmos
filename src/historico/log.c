@@ -93,7 +93,7 @@ int log_registrar_desfazer(
         LOG_DESFAZER,
         jogador,
         NULL,
-        "Ação aliada desfeita",
+        "Voltou no tempo",
         0,
         referencia
     );
@@ -105,7 +105,7 @@ void log_marcar_desfeito(LogBatalha *log, int inicio, int fim)
         return;
 
     for (NoLog *no = log->fim; no != NULL && no->sequencia >= inicio; no = no->anterior)
-        if (no->sequencia <= fim || no->referencia == inicio)
+        if (no->sequencia <= fim && no->tipo != LOG_DESFAZER)
             no->desfeito = 1;
 }
 

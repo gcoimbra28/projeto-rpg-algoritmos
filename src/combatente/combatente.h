@@ -76,6 +76,8 @@ int combatente_defesa(const Combatente *c);
 int combatente_equipar(Combatente *c, const Item *item,
                        Item *anterior, int *tinha_anterior);
 int combatente_distribuir_atributo(Combatente *c, TipoAtributo atributo, int pontos);
+/* Libera as habilidades do nível atual e devolve quantas são novas. */
+int combatente_atualizar_habilidades(Combatente *c);
 int combatente_desbloquear_habilidade(Combatente *c, int indice);
 
 #endif

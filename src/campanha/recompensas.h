@@ -1,4 +1,3 @@
-
 #ifndef RECOMPENSAS_H
 #define RECOMPENSAS_H
 
@@ -55,5 +54,14 @@ const char *recompensas_nome(TipoRecompensa tipo);
 
 // Cria um item concreto a partir do tipo de recompensa
 int recompensas_criar_item(TipoRecompensa tipo, Item *item);
+
+// Cria um item do catalogo pelo nome
+int recompensas_item_por_nome(const char *nome, Item *item);
+
+// Sorteia um item do tipo que alguma das classes (bits) possa usar
+int recompensas_sortear_item(TipoRecompensa tipo, unsigned int classes, Item *item);
+
+// Diz se a classe pode equipar o item (armas e armaduras tem restricao)
+int recompensas_classe_pode_usar(const char *nome, int classe);
 
 #endif

@@ -2,11 +2,25 @@
 #include "../historico/desfazer.h"
 #include "../inimigos/inimigo.h"
 
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <time.h>
+
+/* Nao usa rand(): criar uma campanha nao pode mudar os sorteios do jogo. */
+static int novo_id(void)
+{
+    static uint32_t criadas;
+    uint32_t id = (uint32_t)time(NULL) * UINT32_C(2654435761) ^ (uint32_t)clock() * UINT32_C(40503);
+    id = (id + ++criadas) & INT_MAX;
+    return id == 0 ? 1 : (int)id;
+}
 
 void jogo_inicializar(Jogo *jogo)
 {
     *jogo = (Jogo){0};
+    jogo->id_campanha = novo_id();
+    jogo->dificuldade = DIF_PADRAO;
     campanha_inicializar(&jogo->campanha);
     equipe_inicializar(&jogo->equipe);
     lista_inicializar(&jogo->inventario);
@@ -23,20 +37,43 @@ void jogo_liberar(Jogo *jogo)
     jogo_inicializar(jogo);
 }
 
+static void guardar(Jogo *jogo, const char *nome, int quantidade)
+{
+    Item item;
+    if (quantidade <= 0 || !recompensas_item_por_nome(nome, &item))
+        return;
+    item.quantidade = quantidade;
+    lista_inserir(&jogo->inventario, &item);
+}
+
 static void provisoes(Jogo *jogo)
 {
-    Item pocao;
-    if (recompensas_criar_item(RECOMPENSA_POCAO, &pocao))
-    {
-        pocao.quantidade = 3;
-        lista_inserir(&jogo->inventario, &pocao);
-    }
+    guardar(jogo, "Pocao de Cura", dificuldade(jogo->dificuldade)->pocoes);
 }
 
 void jogo_nova_aventura(Jogo *jogo)
 {
     jogo_liberar(jogo);
     provisoes(jogo);
+}
+
+int jogo_definir_dificuldade(Jogo *jogo, int nivel)
+{
+    if (jogo->em_batalha || jogo->campanha.vitorias || jogo->campanha.derrotas ||
+        nivel < 0 || nivel >= DIF_TOTAL)
+        return 0;
+    jogo->dificuldade = nivel;
+    lista_liberar(&jogo->inventario);
+    provisoes(jogo);
+    return 1;
+}
+
+static void reforcar(const Jogo *jogo, Combatente *c)
+{
+    TipoFase fase = jogo->campanha.fases.fase_atual;
+    c->atributos.hp_max = c->atributos.hp_max * dificuldade_vida(jogo->dificuldade, fase) / 100;
+    c->atributos.hp = c->atributos.hp_max;
+    c->atributos.ataque = c->atributos.ataque * dificuldade_ataque(jogo->dificuldade, fase) / 100;
 }
 
 int jogo_escolher_classe(Jogo *jogo, ClassePersonagem classe)
@@ -80,7 +117,10 @@ int jogo_iniciar_batalha(Jogo *jogo)
     Combatente combatentes[MAX_INIMIGOS];
     int quantidade = inimigos_gerar_fase(jogo->campanha.fases.fase_atual, inimigos);
     for (int i = 0; i < quantidade; ++i)
+    {
         inimigo_para_combatente(&inimigos[i], &combatentes[i]);
+        reforcar(jogo, &combatentes[i]);
+    }
 
     int iniciou = batalha_iniciar(&jogo->batalha, &jogo->equipe, combatentes,
                                  quantidade, &jogo->inventario);
@@ -91,6 +131,7 @@ int jogo_iniciar_batalha(Jogo *jogo)
 
     for (int i = 0; i < jogo->equipe.quantidade; ++i)
         jogo->antes_da_batalha[i] = jogo->equipe.membros[i].atributos;
+    jogo->batalha.acoes_desfazer->usos = jogo->desfazer_usados;
     jogo->tem_recompensa = 0;
     jogo->em_batalha = 1;
     jogo->atual = NULL;
@@ -127,84 +168,109 @@ void jogo_avancar_turno(Jogo *jogo)
     encerrar_turno(jogo);
 }
 
+/* Executa a acao do aliado atual. Retorna 0 se ela nao for permitida. */
+static int executar_acao(Jogo *jogo, AcaoJogo acao, Combatente *alvo, int habilidade, const char *item)
+{
+    Combatente *atual = jogo->atual;
+    Batalha *b = &jogo->batalha;
+    switch (acao)
+    {
+    case JOGO_ATACAR:
+        for (int i = 0; i < b->qtd_inimigos; ++i)
+            if (alvo == &b->inimigos[i] && combatente_esta_vivo(alvo))
+            {
+                batalha_atacar(b, atual, alvo, NULL);
+                return 1;
+            }
+        return 0;
+    case JOGO_DEFENDER: return batalha_adotar_postura(b, atual, POSTURA_DEFESA);
+    case JOGO_ESQUIVAR: return batalha_adotar_postura(b, atual, POSTURA_ESQUIVA);
+    case JOGO_HABILIDADE: return batalha_usar_habilidade(b, atual, habilidade, alvo, NULL) >= 0;
+    case JOGO_USAR_ITEM: return batalha_usar_item(b, atual, item);
+    default: return 0;
+    }
+}
+
+/* Fotografa a batalha, age e so guarda a fotografia se a acao valeu. */
 int jogo_agir(Jogo *jogo, AcaoJogo acao, Combatente *alvo, int habilidade, const char *item)
 {
     if (!jogo->em_batalha || !jogo->turno_aliado || jogo->atual == NULL ||
         batalha_verificar_estado(&jogo->batalha) != BATALHA_EM_ANDAMENTO)
         return 0;
 
-    Combatente *atual = jogo->atual;
-    Batalha *b = &jogo->batalha;
-    switch (acao)
+    EstadoBatalha antes;
+    if (!desfazer_capturar(&antes, &jogo->batalha, jogo->atual))
+        return 0;
+    const Item *gasto = acao == JOGO_USAR_ITEM ? lista_buscar(&jogo->inventario, item) : NULL;
+    if (gasto != NULL)
     {
-    case JOGO_ATACAR:
-    {
-        int valido = 0;
-        for (int i = 0; i < b->qtd_inimigos; ++i)
-            if (alvo == &b->inimigos[i] && combatente_esta_vivo(alvo))
-                valido = 1;
-        if (!valido)
-            return 0;
-        batalha_atacar(b, atual, alvo, NULL);
-        break;
+        antes.item = *gasto;
+        antes.item.quantidade = 1;
     }
-    case JOGO_DEFENDER:
-    case JOGO_ESQUIVAR:
-        if (!batalha_adotar_postura(b, atual, acao == JOGO_DEFENDER ? POSTURA_DEFESA : POSTURA_ESQUIVA))
-            return 0;
-        break;
-    case JOGO_HABILIDADE:
-        if (batalha_usar_habilidade(b, atual, habilidade, alvo, NULL) < 0)
-            return 0;
-        break;
-    case JOGO_USAR_ITEM:
-        if (!batalha_usar_item(b, atual, item))
-            return 0;
-        break;
-    default:
+    if (!executar_acao(jogo, acao, alvo, habilidade, item))
+    {
+        desfazer_descartar(&antes);
         return 0;
     }
+    desfazer_empilhar(jogo->batalha.acoes_desfazer, &antes);
     encerrar_turno(jogo);
     return 1;
 }
 
+/* Volta no tempo: a batalha inteira retorna ao momento em que o ultimo aliado ia agir. */
 int jogo_desfazer(Jogo *jogo)
 {
     if (!jogo->em_batalha ||
         !desfazer_acoes_aplicar(jogo->batalha.acoes_desfazer, &jogo->batalha))
         return 0;
-    if (jogo->atual != NULL && !combatente_esta_vivo(jogo->atual))
-        encerrar_turno(jogo);
+    jogo->desfazer_usados = jogo->batalha.acoes_desfazer->usos;
+    jogo->atual = jogo->batalha.no_atual->participante;
+    jogo->turno_aliado = 1;
     return 1;
+}
+
+/* Depois do chefe final não há itens: a aventura acabou. */
+static void premiar_itens(Jogo *jogo, int sorte, unsigned int classes)
+{
+    Recompensa r = recompensas_sortear(jogo->campanha.fases.fase_atual, sorte);
+    Item item;
+    if (recompensas_sortear_item(r.tipo, classes, &item) && lista_inserir(&jogo->inventario, &item))
+    {
+        jogo->recompensa = item;
+        jogo->tem_recompensa = 1;
+        log_registrar(&jogo->batalha.historico, jogo->batalha.turno_atual,
+                      LOG_RECOMPENSA, NULL, NULL, item.nome, item.quantidade, 0);
+    }
+    /* A vida e a mana não voltam sozinhas, então toda vitória rende suprimentos. */
+    int pocoes = dificuldade(jogo->dificuldade)->pocoes;
+    guardar(jogo, "Pocao de Cura", pocoes);
+    guardar(jogo, "Poção de Mana", pocoes);
+    guardar(jogo, "Pena de Fênix", 1);
 }
 
 static void premiar(Jogo *jogo)
 {
     int sorte = 0;
+    unsigned int classes = 0;
     for (int i = 0; i < jogo->equipe.quantidade; ++i)
     {
         Combatente *c = &jogo->equipe.membros[i];
         sorte += combatente_sorte(c);
+        classes |= 1U << c->classe;
         ++c->nivel;
+        for (int h = 0; h < c->qtd_habilidades; ++h)
+            if (!c->habilidades[h].desbloqueada && c->nivel >= c->habilidades[h].nivel_minimo)
+                log_registrar(&jogo->batalha.historico, jogo->batalha.turno_atual, LOG_RECOMPENSA,
+                              c->nome, NULL, c->habilidades[h].nome, c->nivel, 0);
+        combatente_atualizar_habilidades(c);
     }
     jogo->equipe.pontos_atributo += 2;
 
-    Recompensa r = recompensas_sortear(jogo->campanha.fases.fase_atual, sorte / jogo->equipe.quantidade);
-    Item item;
-    if (recompensas_criar_item(r.tipo, &item))
-    {
-        item.quantidade = r.quantidade;
-        if (lista_inserir(&jogo->inventario, &item))
-        {
-            jogo->recompensa = item;
-            jogo->tem_recompensa = 1;
-            log_registrar(&jogo->batalha.historico, jogo->batalha.turno_atual,
-                          LOG_RECOMPENSA, NULL, NULL, item.nome, item.quantidade, 0);
-        }
-    }
+    if (jogo->campanha.fases.fase_atual != FASE_BOSS)
+        premiar_itens(jogo, sorte / jogo->equipe.quantidade, classes);
     log_registrar(&jogo->batalha.historico, jogo->batalha.turno_atual,
                   LOG_RECOMPENSA, NULL, NULL, "Pontos de atributo recebidos", 2, 0);
-    equipe_restaurar(&jogo->equipe);
+    equipe_limpar_combate(&jogo->equipe);
 }
 
 static void restaurar_derrota(Jogo *jogo)
@@ -228,6 +294,8 @@ static void reiniciar_equipe(Jogo *jogo)
         combatente_inicializar(c, i + 1, personagem_nome_classe(classe), classe, TIME_ALIADO);
     }
     jogo->equipe.pontos_atributo = 0;
+    jogo->desfazer_usados = 0;
+    jogo->id_campanha = novo_id();
     lista_liberar(&jogo->inventario);
     provisoes(jogo);
 }
@@ -275,7 +343,8 @@ int jogo_equipar(Jogo *jogo, int membro, const char *nome)
 {
     Combatente *c = membro_disponivel(jogo, membro);
     Item *encontrado = lista_buscar(&jogo->inventario, nome);
-    if (c == NULL || encontrado == NULL || encontrado->tipo < ARMA || encontrado->tipo > EQUIPAMENTO)
+    if (c == NULL || encontrado == NULL || encontrado->tipo < ARMA || encontrado->tipo > EQUIPAMENTO ||
+        !recompensas_classe_pode_usar(encontrado->nome, c->classe))
         return 0;
 
     Item novo = *encontrado;
@@ -295,6 +364,28 @@ int jogo_equipar(Jogo *jogo, int membro, const char *nome)
     return combatente_equipar(c, &novo, NULL, NULL);
 }
 
+int jogo_usar_item(Jogo *jogo, int membro, const char *nome)
+{
+    Combatente *c = membro_disponivel(jogo, membro);
+    Item *item = lista_buscar(&jogo->inventario, nome);
+    if (c == NULL || item == NULL)
+        return 0;
+    if (item->tipo == REVIVER)
+        return !combatente_esta_vivo(c) && lista_consumir(&jogo->inventario, nome) &&
+               combatente_alterar_hp(c, combatente_hp_max(c) / 2);
+    if (item->tipo != POCAO || !combatente_esta_vivo(c))
+        return 0;
+    Item uso = *item;
+    if ((uso.recupera_hp <= 0 || c->atributos.hp >= combatente_hp_max(c)) &&
+        (uso.recupera_mana <= 0 || c->atributos.mp >= combatente_mp_max(c)))
+        return 0;
+    if (!lista_consumir(&jogo->inventario, uso.nome))
+        return 0;
+    combatente_alterar_hp(c, uso.recupera_hp);
+    combatente_alterar_mp(c, uso.recupera_mana);
+    return 1;
+}
+
 int jogo_distribuir_ponto(Jogo *jogo, int membro, TipoAtributo atributo)
 {
     Combatente *c = membro_disponivel(jogo, membro);
@@ -307,7 +398,9 @@ int jogo_distribuir_ponto(Jogo *jogo, int membro, TipoAtributo atributo)
 int jogo_desbloquear(Jogo *jogo, int membro, int habilidade)
 {
     Combatente *c = membro_disponivel(jogo, membro);
-    return c != NULL && c->nivel >= 2 && combatente_desbloquear_habilidade(c, habilidade);
+    return c != NULL && habilidade >= 0 && habilidade < c->qtd_habilidades &&
+           c->nivel >= c->habilidades[habilidade].nivel_minimo &&
+           combatente_desbloquear_habilidade(c, habilidade);
 }
 
 const char *jogo_nome_fase(TipoFase fase)

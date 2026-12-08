@@ -1,4 +1,5 @@
 #include "batalha.h"
+#include "elementos.h"
 #include "../historico/desfazer.h"
 
 #include <stdio.h>
@@ -34,6 +35,7 @@ static int testar_critico(const Combatente *c)
     return rand() % 100 < (chance > 50 ? 50 : chance);
 }
 
+/* A esquiva vale para um unico golpe e tem 50% de chance de funcionar. */
 static int aplicar_dano(Batalha *b, Combatente *alvo, int dano)
 {
     if (alvo->esquivando)
@@ -48,19 +50,28 @@ static int aplicar_dano(Batalha *b, Combatente *alvo, int dano)
     return -combatente_alterar_hp(alvo, -dano);
 }
 
-static void registrar_derrota(Batalha *b, Combatente *c, int referencia)
+/* Ajusta o dano pela fraqueza ou resistência do alvo. */
+static int dano_elemental(const Combatente *alvo, int dano, int elemento)
 {
-    fila_remover(&b->ordem_turnos, c);
-    anotar(b, LOG_DERROTA, NULL, c, "Combatente derrotado", 0, referencia);
+    if (elemento_fraco(alvo, elemento))
+        return dano * 3 / 2;
+    if (elemento_resiste(alvo, elemento))
+        return dano > 1 ? dano / 2 : 1;
+    return dano;
 }
 
-static void registrar_acao(Batalha *b, RegistroAcaoDesfazer *registro)
+static void anotar_elemento(Batalha *b, const Combatente *alvo, int elemento, int dano)
 {
-    if (registro->autor->time == TIME_ALIADO)
-    {
-        registro->log_fim = b->historico.proxima_sequencia - 1;
-        desfazer_acoes_registrar(b->acoes_desfazer, registro);
-    }
+    if (dano > 0 && elemento_fraco(alvo, elemento))
+        anotar(b, LOG_OUTRO, NULL, alvo, "Golpe na fraqueza", 0, 0);
+    else if (dano > 0 && elemento_resiste(alvo, elemento))
+        anotar(b, LOG_OUTRO, NULL, alvo, "Resistiu ao golpe", 0, 0);
+}
+
+static void registrar_derrota(Batalha *b, Combatente *c)
+{
+    fila_remover(&b->ordem_turnos, c);
+    anotar(b, LOG_DERROTA, NULL, c, "Combatente derrotado", 0, 0);
 }
 
 int batalha_iniciar(Batalha *b, Equipe *aliados, const Combatente *inimigos,
@@ -116,6 +127,7 @@ void batalha_encerrar(Batalha *b)
     for (int i = 0; i < b->qtd_inimigos; ++i)
         combatente_liberar(&b->inimigos[i]);
     log_liberar(&b->historico);
+    desfazer_acoes_liberar(b->acoes_desfazer);
     free(b->acoes_desfazer);
     *b = (Batalha){0};
 }
@@ -132,6 +144,7 @@ SituacaoBatalha batalha_verificar_estado(Batalha *b)
     return b->estado = BATALHA_VITORIA;
 }
 
+/* Tira da frente da fila o proximo vivo e guarda o no, que volta ao fim em finalizar_turno. */
 Combatente *batalha_proximo_turno(Batalha *b)
 {
     if (b == NULL || b->estado != BATALHA_EM_ANDAMENTO)
@@ -197,6 +210,7 @@ int batalha_esta_atordoado(Combatente *c)
     return c != NULL && pilha_efeito_mais_forte(&c->efeitos, ATORDOAMENTO) != NULL;
 }
 
+/* Um pulso por rodada: so o efeito mais forte de cada tipo age. */
 static int pulso(Batalha *b, Combatente *c, int tipo)
 {
     if (!combatente_esta_vivo(c))
@@ -209,11 +223,9 @@ static int pulso(Batalha *b, Combatente *c, int tipo)
     int delta = combatente_alterar_hp(c, cura ? efeito->valor : -efeito->valor);
     if (b != NULL && delta != 0)
     {
-        int morto = !combatente_esta_vivo(c);
-        int origem = desfazer_registrar_pulso(b->acoes_desfazer, c, efeito->id, delta, morto);
-        anotar(b, cura ? LOG_CURA : LOG_DANO, NULL, c, efeito->nome, cura ? delta : -delta, origem);
-        if (morto)
-            registrar_derrota(b, c, origem);
+        anotar(b, cura ? LOG_CURA : LOG_DANO, NULL, c, efeito->nome, cura ? delta : -delta, 0);
+        if (!combatente_esta_vivo(c))
+            registrar_derrota(b, c);
     }
     return cura ? delta : -delta;
 }
@@ -245,6 +257,8 @@ void batalha_processar_efeitos(Combatente *c, int *veneno, int *queimadura, int 
     processar_efeitos(NULL, c, veneno, queimadura, cura);
 }
 
+/* Aplica os efeitos do inicio do turno. Retorna 1 se o combatente pode agir.
+   O atordoamento e lido antes, pois processar os efeitos ja gasta a duracao dele. */
 int batalha_preparar_turno(Batalha *b, Combatente *c)
 {
     if (!participa(b, c) || !combatente_esta_vivo(c))
@@ -263,8 +277,7 @@ int batalha_atacar(Batalha *b, Combatente *atacante, Combatente *alvo, int *crit
         !combatente_esta_vivo(atacante) || !combatente_esta_vivo(alvo) || atacante->time == alvo->time)
         return 0;
 
-    RegistroAcaoDesfazer registro = {.autor = atacante, .log_inicio = b->historico.proxima_sequencia};
-    AlteracaoAlvoDesfazer *delta = desfazer_alvo(&registro, alvo);
+    /* Metade da defesa do alvo abate o golpe, que sempre tira ao menos 1. */
     int dano = batalha_ataque_efetivo(atacante) - batalha_defesa_efetiva(alvo) / 2;
     int acerto_critico = testar_critico(atacante);
     if (dano < 1)
@@ -274,13 +287,11 @@ int batalha_atacar(Batalha *b, Combatente *atacante, Combatente *alvo, int *crit
     if (critico != NULL)
         *critico = acerto_critico;
 
-    dano = aplicar_dano(b, alvo, dano);
-    delta->variacao_hp = -dano;
-    delta->morte = !combatente_esta_vivo(alvo);
+    dano = aplicar_dano(b, alvo, dano_elemental(alvo, dano, elemento_ataque(atacante)));
     anotar(b, LOG_ATAQUE, atacante, alvo, acerto_critico ? "Ataque crítico" : "Ataque", dano, 0);
-    if (delta->morte)
-        registrar_derrota(b, alvo, 0);
-    registrar_acao(b, &registro);
+    anotar_elemento(b, alvo, elemento_ataque(atacante), dano);
+    if (!combatente_esta_vivo(alvo))
+        registrar_derrota(b, alvo);
     return dano;
 }
 
@@ -295,15 +306,11 @@ int batalha_adotar_postura(Batalha *b, Combatente *c, Postura postura)
     if (!participa(b, c) || !combatente_esta_vivo(c) ||
         (postura != POSTURA_DEFESA && postura != POSTURA_ESQUIVA))
         return 0;
-    RegistroAcaoDesfazer registro = {.autor = c, .log_inicio = b->historico.proxima_sequencia,
-                                   .turno_postura = b->turno_atual};
-    desfazer_alvo(&registro, c);
     c->turno_postura = b->turno_atual;
     c->defendendo = postura == POSTURA_DEFESA;
     c->esquivando = postura == POSTURA_ESQUIVA;
     anotar(b, postura == POSTURA_DEFESA ? LOG_DEFESA : LOG_ESQUIVA, c, NULL,
            c->defendendo ? "Assumiu posição defensiva" : "Preparou esquiva", 0, 0);
-    registrar_acao(b, &registro);
     return 1;
 }
 
@@ -342,13 +349,10 @@ int batalha_pode_usar_habilidade(const Batalha *b, const Combatente *c,
 }
 
 static int executar_habilidade(Batalha *b, Combatente *c, Combatente *alvo,
-                               const Habilidade *h, RegistroAcaoDesfazer *registro,
-                               int *critico)
+                               const Habilidade *h, int *critico)
 {
-    AlteracaoAlvoDesfazer *delta = desfazer_alvo(registro, alvo);
     int tipo = LOG_OUTRO;
     int resultado = 0;
-    int hp_antes = alvo->atributos.hp;
 
     if (h->tipo == HAB_DANO_FISICO || h->tipo == HAB_DANO_MAGICO)
     {
@@ -362,7 +366,7 @@ static int executar_habilidade(Batalha *b, Combatente *c, Combatente *alvo,
             if (critico != NULL)
                 *critico = 1;
         }
-        resultado = aplicar_dano(b, alvo, dano);
+        resultado = aplicar_dano(b, alvo, dano_elemental(alvo, dano, h->elemento));
         tipo = LOG_ATAQUE;
     }
     else if (h->tipo == HAB_CURA)
@@ -371,20 +375,18 @@ static int executar_habilidade(Batalha *b, Combatente *c, Combatente *alvo,
         tipo = LOG_CURA;
     }
 
-    delta->variacao_hp += alvo->atributos.hp - hp_antes;
-    delta->morte = !combatente_esta_vivo(alvo);
     anotar(b, tipo, c, alvo, h->nome, resultado, 0);
-    if (delta->morte)
-        registrar_derrota(b, alvo, 0);
+    if (tipo == LOG_ATAQUE)
+        anotar_elemento(b, alvo, h->elemento, resultado);
+    if (!combatente_esta_vivo(alvo))
+        registrar_derrota(b, alvo);
+    /* Golpe evitado na esquiva nao passa veneno, queimadura etc. */
     else if (h->tipo_efeito != 0 && (tipo != LOG_ATAQUE || resultado > 0))
     {
         Efeito efeito = {.duracao = h->duracao_efeito, .tipo = h->tipo_efeito, .valor = h->valor_efeito};
         snprintf(efeito.nome, sizeof(efeito.nome), "%s", h->nome);
         if (pilha_push(&alvo->efeitos, &efeito))
-        {
-            delta->efeito_id = alvo->efeitos.topo->id;
             anotar(b, LOG_EFEITO_APLICADO, c, alvo, h->nome, efeito.duracao, 0);
-        }
     }
     return resultado;
 }
@@ -395,15 +397,14 @@ int batalha_usar_habilidade(Batalha *b, Combatente *c, int indice,
     if (!batalha_pode_usar_habilidade(b, c, indice, alvo))
         return -1;
 
-    RegistroAcaoDesfazer registro = {.autor = c, .log_inicio = b->historico.proxima_sequencia};
     const Habilidade *h = &c->habilidades[indice];
-    desfazer_alvo(&registro, c)->variacao_mp = combatente_alterar_mp(c, -h->custo_mp);
+    combatente_alterar_mp(c, -h->custo_mp);
     if (critico != NULL)
         *critico = 0;
 
     int total = 0;
     if (!h->alvo_em_area)
-        total = executar_habilidade(b, c, alvo, h, &registro, critico);
+        total = executar_habilidade(b, c, alvo, h, critico);
     else
     {
         int aliados = time_da_habilidade(c, h) == TIME_ALIADO;
@@ -411,10 +412,9 @@ int batalha_usar_habilidade(Batalha *b, Combatente *c, int indice,
         int quantidade = aliados ? b->aliados->quantidade : b->qtd_inimigos;
         for (int i = 0; i < quantidade; ++i)
             if (alvo_valido(c, h, &grupo[i]))
-                total += executar_habilidade(b, c, &grupo[i], h, &registro, critico);
+                total += executar_habilidade(b, c, &grupo[i], h, critico);
     }
 
-    registrar_acao(b, &registro);
     return total;
 }
 
@@ -428,23 +428,20 @@ int batalha_usar_item(Batalha *b, Combatente *c, const char *nome_item)
          (item->recupera_mana <= 0 || c->atributos.mp >= combatente_mp_max(c))))
         return 0;
 
-    RegistroAcaoDesfazer registro = {.autor = c, .item = *item, .log_inicio = b->historico.proxima_sequencia};
-    registro.item.quantidade = 1;
-    if (!lista_consumir(b->inventario, registro.item.nome))
+    /* Copia o item: consumir a ultima unidade libera o no da lista. */
+    Item uso = *item;
+    if (!lista_consumir(b->inventario, uso.nome))
         return 0;
 
-    AlteracaoAlvoDesfazer *delta = desfazer_alvo(&registro, c);
-    if (registro.item.recupera_hp > 0)
-        delta->variacao_hp = combatente_alterar_hp(c, registro.item.recupera_hp);
-    if (registro.item.recupera_mana > 0)
-        delta->variacao_mp = combatente_alterar_mp(c, registro.item.recupera_mana);
-    anotar(b, LOG_USO_ITEM, c, c, registro.item.nome, delta->variacao_hp, 0);
-    if (delta->variacao_mp != 0)
-        anotar(b, LOG_OUTRO, c, c, "Mana recuperada", delta->variacao_mp, 0);
-    registrar_acao(b, &registro);
+    int hp = uso.recupera_hp > 0 ? combatente_alterar_hp(c, uso.recupera_hp) : 0;
+    int mp = uso.recupera_mana > 0 ? combatente_alterar_mp(c, uso.recupera_mana) : 0;
+    anotar(b, LOG_USO_ITEM, c, c, uso.nome, hp, 0);
+    if (mp != 0)
+        anotar(b, LOG_OUTRO, c, c, "Mana recuperada", mp, 0);
     return 1;
 }
 
+/* IA: 20% defende; o chefe tem 35% de chance de usar habilidade; senao ataca um aliado ao acaso. */
 void batalha_acao_inimiga(Batalha *b, Combatente *c)
 {
     if (!participa(b, c) || c->time != TIME_INIMIGO || !combatente_esta_vivo(c))

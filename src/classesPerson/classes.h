@@ -1,7 +1,7 @@
 #ifndef CLASSES_H
 #define CLASSES_H
 
-#define MAX_HABILIDADES 4
+#define MAX_HABILIDADES 5   /* 2 iniciais e uma por nível: 2, 3 e 4 */
 
 typedef enum {
     CLASSE_TANK = 0,
@@ -21,6 +21,16 @@ typedef enum {
     HAB_BUFF,
     HAB_DEBUFF
 } TipoHabilidade;
+
+typedef enum {
+    ELEM_FISICO,
+    ELEM_FOGO,
+    ELEM_GELO,
+    ELEM_SAGRADO,
+    ELEM_SOMBRA,
+    ELEM_VENENO,
+    ELEM_TOTAL
+} Elemento;
 
 typedef struct {
     int hp;
@@ -42,9 +52,11 @@ typedef struct {
     int alvo_em_area;
     int pode_autousar;
     int desbloqueada;
+    int nivel_minimo;   /* nível em que a habilidade é liberada sozinha */
     int tipo_efeito;    /* 0 = nenhum; macros de pilha.h */
     int valor_efeito;
     int duracao_efeito;
+    int elemento;
 } Habilidade;
 
 Atributos classe_atributos_base(ClassePersonagem classe);
