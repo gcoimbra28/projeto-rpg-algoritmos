@@ -2,7 +2,7 @@
 
 RPG medieval em C11, feito pelo Grupo 3 da disciplina de Algoritmos (UniSantos). Você monta uma equipe de cinco heróis e atravessa quatro fases até a Fortaleza do Chefe. As estruturas de dados (**Fila**, **Lista** e **Pilha**) foram implementadas à mão.
 
-- **Jogar no navegador:** https://compila-so-no-meu-pc.vercel.app
+- **Jogar no navegador:** https://rpg-batalha-por-turnos.vercel.app
 - **Repositório:** https://github.com/gcoimbra28/projeto-rpg-algoritmos
 
 ![Menu principal](screenshots/menu.png)
